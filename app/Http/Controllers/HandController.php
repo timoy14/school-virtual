@@ -6,6 +6,7 @@ use App\Events\HandChanged;
 use App\Http\Controllers\Concerns\ChecksRoomAccess;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\RoomAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ class HandController extends Controller
     {
         $user = $request->user();
         $this->ensureAllowed($user, $room);
-        abort_unless($room->students()->where('users.id', $user->id)->exists(), 403);
+        abort_unless(app(RoomAccess::class)->isRosteredStudent($user, $room), 403);
 
         $hands = $this->mutate($room, function (array $hands) use ($user) {
             if (collect($hands)->contains('user_id', $user->id)) {

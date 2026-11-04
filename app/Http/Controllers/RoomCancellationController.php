@@ -13,7 +13,7 @@ class RoomCancellationController extends Controller
 {
     public function store(Request $request, Room $room): RedirectResponse
     {
-        $this->authorizeRoom($request, $room);
+        abort_unless($room->isManagedBy($request->user()), 403);
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
         $date = CarbonImmutable::parse($data['date'], config('app.timezone'));
         $this->rejectPast($data['date']);
@@ -31,7 +31,7 @@ class RoomCancellationController extends Controller
 
     public function destroy(Request $request, Room $room, string $date): RedirectResponse
     {
-        $this->authorizeRoom($request, $room);
+        abort_unless($room->isManagedBy($request->user()), 403);
         $this->rejectPast($date);
         $room->cancellations()->whereDate('date', $date)->delete();
 
@@ -44,11 +44,5 @@ class RoomCancellationController extends Controller
         if ($date < CarbonImmutable::now(config('app.timezone'))->toDateString()) {
             throw ValidationException::withMessages(['date' => 'Past dates can no longer be cancelled or restored.']);
         }
-    }
-
-    private function authorizeRoom(Request $request, Room $room): void
-    {
-        $user = $request->user();
-        abort_unless($user->isPrincipal() || $room->owner_id === $user->id, 403);
     }
 }

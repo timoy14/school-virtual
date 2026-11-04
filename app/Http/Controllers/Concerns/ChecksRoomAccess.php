@@ -19,7 +19,7 @@ trait ChecksRoomAccess
     /** Rostered teacher of the room, or the principal. */
     protected function canModerate(User $user, Room $room): bool
     {
-        return $user->isPrincipal() || app(RoomAccess::class)->isRosteredTeacher($user, $room);
+        return app(RoomAccess::class)->canModerate($user, $room);
     }
 
     /** The write is already persisted; a broadcast outage must not turn it into a 500. */

@@ -43,7 +43,7 @@ class RoomController extends Controller
                 'opens_at' => $window ? null : $schedule->nextOpening($now)?->toIso8601String(),
                 'closes_at' => $window ? $window['end']->toIso8601String() : null,
                 'can_enter' => $user->teaches() || $user->isPrincipal() || $window !== null,
-                'can_edit' => $user->isPrincipal() || $room->owner_id === $user->id,
+                'can_edit' => $room->isManagedBy($user),
                 'occupants' => $room->presences->unique('user_id')
                     ->map(fn ($p) => $p->user->full_name)->values()->all(),
             ];
@@ -81,7 +81,7 @@ class RoomController extends Controller
 
     public function edit(Request $request, Room $room): Response
     {
-        $this->authorizeRoom($request, $room);
+        abort_unless($room->isManagedBy($request->user()), 403);
 
         return $this->form($request, $room);
     }
@@ -104,18 +104,12 @@ class RoomController extends Controller
 
     public function destroy(Request $request, Room $room): RedirectResponse
     {
-        $this->authorizeRoom($request, $room);
+        abort_unless($room->isManagedBy($request->user()), 403);
         abort_if($room->hasAttendance(), 422, 'A room with attendance records cannot be deleted.');
 
         $room->delete();
 
         return redirect()->route('rooms.index')->with('status', 'Room deleted.');
-    }
-
-    private function authorizeRoom(Request $request, Room $room): void
-    {
-        $user = $request->user();
-        abort_unless($user->isPrincipal() || $room->owner_id === $user->id, 403);
     }
 
     /** @param  array<string, mixed>  $data */

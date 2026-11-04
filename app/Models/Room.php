@@ -34,6 +34,12 @@ class Room extends Model
         ];
     }
 
+    /** The principal or the room's owner may edit/cancel/delete it. */
+    public function isManagedBy(User $user): bool
+    {
+        return $user->isPrincipal() || $this->owner_id === $user->id;
+    }
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');

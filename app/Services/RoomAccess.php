@@ -26,7 +26,7 @@ class RoomAccess
             return AccessResult::allow(observer: true);
         }
 
-        if (! $room->students()->where('users.id', $user->id)->exists()) {
+        if (! $this->isRosteredStudent($user, $room)) {
             return AccessResult::deny('not_assigned');
         }
 
@@ -40,6 +40,17 @@ class RoomAccess
     public function isRosteredTeacher(User $user, Room $room): bool
     {
         return $room->teachers()->where('users.id', $user->id)->exists();
+    }
+
+    public function isRosteredStudent(User $user, Room $room): bool
+    {
+        return $room->students()->where('users.id', $user->id)->exists();
+    }
+
+    /** Rostered teacher of the room, or the principal. */
+    public function canModerate(User $user, Room $room): bool
+    {
+        return $user->isPrincipal() || $this->isRosteredTeacher($user, $room);
     }
 
     private function withCapacity(User $user, Room $room, bool $observer): AccessResult

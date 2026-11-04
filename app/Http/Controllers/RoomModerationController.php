@@ -20,8 +20,8 @@ class RoomModerationController extends Controller
     public function mute(Request $request, Room $room, User $user): Response|JsonResponse
     {
         $actor = $request->user();
-        abort_unless($actor->isPrincipal() || $this->access->isRosteredTeacher($actor, $room), 403);
-        abort_unless($room->students()->where('users.id', $user->id)->exists(), 403);
+        abort_unless($this->access->canModerate($actor, $room), 403);
+        abort_unless($this->access->isRosteredStudent($user, $room), 403);
 
         try {
             $this->control->muteParticipant($room->livekit_name, 'u'.$user->id);
