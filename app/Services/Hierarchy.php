@@ -80,7 +80,7 @@ class Hierarchy
         }
 
         if ($viewer->isHeadTeacher()) {
-            return $this->ids(User::query()->where('head_teacher_id', $viewer->id))
+            return $this->ids(User::query()->role(Role::Teacher)->where('head_teacher_id', $viewer->id))
                 ->prepend($viewer->id)->unique()->values();
         }
 

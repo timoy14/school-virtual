@@ -90,3 +90,14 @@ it('includes pending and deactivated users', function () {
     expect($this->h->visibleUserIds($this->T1))->toContain($pending->id, $gone->id);
     expect($this->h->manageableStudentIds($this->A))->toContain($pending->id, $gone->id);
 });
+
+it('only counts teachers under a head teacher', function () {
+    $student = User::factory()->student()->create(['head_teacher_id' => $this->A->id]);
+    $otherHead = User::factory()->headTeacher()->create(['head_teacher_id' => $this->A->id]);
+    $student->teachers()->attach($this->T2);
+
+    foreach ([$this->h->visibleUserIds($this->A), $this->h->assignableTeacherIds($this->A)] as $set) {
+        expect($set)->not->toContain($student->id, $otherHead->id);
+    }
+    expect($this->h->manageableStudentIds($this->A))->not->toContain($student->id);
+});
