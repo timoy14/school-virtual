@@ -7,7 +7,7 @@ interface WebhookVerifier
     /**
      * Verify the request signature and normalize the event.
      *
-     * @return array{event: string, room: ?string, identity: ?string, metadata: ?string, created_at: int}
+     * @return array{id: string, event: string, room: ?string, identity: ?string, metadata: ?string, created_at: int}
      *
      * @throws \Throwable when the signature or body is invalid
      */

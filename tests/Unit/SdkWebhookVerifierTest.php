@@ -18,7 +18,7 @@ $body = json_encode(['event' => 'participant_joined', 'room' => ['name' => 'r1']
 it('verifies a real signed request and normalizes it', function () use ($body) {
     $v = new SdkWebhookVerifier('key', 'secret-secret-secret-secret-1234');
     expect($v->verify($body, signedWebhook($body)))->toBe([
-        'event' => 'participant_joined', 'room' => 'r1', 'identity' => 'u7',
+        'id' => '', 'event' => 'participant_joined', 'room' => 'r1', 'identity' => 'u7',
         'metadata' => '{"observer":true}', 'created_at' => 1793000000,
     ]);
 });

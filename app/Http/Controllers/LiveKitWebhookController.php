@@ -9,7 +9,9 @@ use App\Services\LiveKit\WebhookVerifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class LiveKitWebhookController extends Controller
 {
@@ -17,7 +19,9 @@ class LiveKitWebhookController extends Controller
     {
         try {
             $event = $verifier->verify($request->getContent(), $request->header('Authorization'));
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('LiveKit webhook rejected: '.$e->getMessage());
+
             return response('Invalid signature', 401);
         }
 
@@ -30,11 +34,18 @@ class LiveKitWebhookController extends Controller
             ? CarbonImmutable::createFromTimestamp($event['created_at'], config('app.timezone'))
             : CarbonImmutable::now();
 
+        $id = $event['id'] ?? '';
+        if ($id !== '' && ! Cache::add("livekit:webhook:{$id}", true, now()->addDay())) {
+            return response()->noContent();
+        }
+
         DB::transaction(function () use ($event, $room, $at) {
+            Room::whereKey($room->id)->lockForUpdate()->first();
+
             match ($event['event']) {
                 'participant_joined' => $this->joined($room, $event, $at),
                 'participant_left' => $this->left($room, $event['identity'], $at),
-                'room_finished' => RoomPresence::where('room_id', $room->id)->open()->update(['left_at' => $at]),
+                'room_finished' => RoomPresence::where('room_id', $room->id)->open()->where('joined_at', '<=', $at)->update(['left_at' => $at]),
                 default => null,
             };
         });
@@ -54,7 +65,15 @@ class LiveKitWebhookController extends Controller
     private function joined(Room $room, array $event, CarbonImmutable $at): void
     {
         $userId = $this->userId($event['identity']);
-        if (! $userId || RoomPresence::where('room_id', $room->id)->where('user_id', $userId)->open()->exists()) {
+        if (! $userId) {
+            return;
+        }
+
+        $tombstone = Cache::get($this->leftKey($room, $userId));
+        $stale = RoomPresence::where('room_id', $room->id)->where('user_id', $userId)
+            ->where(fn ($q) => $q->whereNull('left_at')->orWhere('left_at', '>=', $at)->orWhere('joined_at', '>=', $at))
+            ->exists();
+        if ($stale || ($tombstone !== null && $tombstone >= $at->getTimestamp())) {
             return;
         }
 
@@ -76,7 +95,16 @@ class LiveKitWebhookController extends Controller
             return;
         }
 
+        // Remember the leave so a delayed, out-of-order join cannot open a stale row.
+        Cache::put($this->leftKey($room, $userId), $at->getTimestamp(), now()->addDay());
+
         RoomPresence::where('room_id', $room->id)->where('user_id', $userId)->open()
+            ->where('joined_at', '<=', $at)
             ->latest('joined_at')->latest('id')->first()?->update(['left_at' => $at]);
+    }
+
+    private function leftKey(Room $room, int $userId): string
+    {
+        return "livekit:left:{$room->id}:{$userId}";
     }
 }

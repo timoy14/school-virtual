@@ -4,7 +4,9 @@ use App\Models\Room;
 use App\Models\RoomPresence;
 use App\Models\User;
 use App\Services\LiveKit\WebhookVerifier;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 
 uses(RefreshDatabase::class);
@@ -21,7 +23,7 @@ function fakeVerifier(?array $event): void
                 throw new RuntimeException('bad signature');
             }
 
-            return $this->event + ['event' => '', 'room' => null, 'identity' => null, 'metadata' => null, 'created_at' => 0];
+            return $this->event + ['id' => '', 'event' => '', 'room' => null, 'identity' => null, 'metadata' => null, 'created_at' => 0];
         }
     });
 }
@@ -126,7 +128,7 @@ it('closes all open presences on room_finished only for that room', function () 
     $a = User::factory()->student()->create();
     $b = User::factory()->student()->create();
     foreach ([[$room, $a], [$room, $b], [$other, $a]] as [$r, $u]) {
-        RoomPresence::create(['room_id' => $r->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}", 'joined_at' => now()]);
+        RoomPresence::create(['room_id' => $r->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}", 'joined_at' => CarbonImmutable::createFromTimestamp(1793000000, config('app.timezone'))]);
     }
     fakeVerifier(['event' => 'room_finished', 'room' => $room->livekit_name, 'created_at' => 1793003600]);
     hook()->assertNoContent();
@@ -149,4 +151,56 @@ it('ignores unknown rooms, bad identities and unknown users with 204', function 
 it('does not require CSRF and needs no login', function () {
     fakeVerifier(['event' => 'room_started']);
     $this->post('/livekit/webhook', [], ['Authorization' => 'tok'])->assertNoContent();
+});
+
+it('does not open a stale row when left arrives before a delayed joined', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    fakeVerifier($base + ['event' => 'participant_left', 'created_at' => 1793000600]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook()->assertNoContent();
+    expect(RoomPresence::open()->count())->toBe(0);
+});
+
+it('does not reopen when a joined is replayed after its left', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_left', 'created_at' => 1793000600]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook();
+    expect(RoomPresence::count())->toBe(1)->and(RoomPresence::open()->count())->toBe(0);
+});
+
+it('processes the same event id only once', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['id' => 'EV_1', 'event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000000]);
+    hook();
+    RoomPresence::query()->delete();
+    hook()->assertNoContent();
+    expect(RoomPresence::count())->toBe(0);
+});
+
+it('ignores a delayed left from an earlier session and room_finished before joined', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    RoomPresence::create(['room_id' => $room->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}", 'joined_at' => CarbonImmutable::createFromTimestamp(1793001000, config('app.timezone'))]);
+    fakeVerifier(['event' => 'participant_left', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000500]);
+    hook()->assertNoContent();
+    fakeVerifier(['event' => 'room_finished', 'room' => $room->livekit_name, 'created_at' => 1793000500]);
+    hook()->assertNoContent();
+    expect(RoomPresence::open()->count())->toBe(1);
+});
+
+it('logs a warning when verification fails', function () {
+    Log::spy();
+    fakeVerifier(null);
+    hook()->assertUnauthorized();
+    Log::shouldHaveReceived('warning')->once();
 });
