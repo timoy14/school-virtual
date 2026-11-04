@@ -171,3 +171,14 @@ it('lets the principal list pending students and approve one', function () {
     $this->actingAs($p)->post("/admin/students/{$pending->id}/approve")->assertRedirect();
     expect($pending->fresh()->status)->toBe(UserStatus::Active);
 });
+
+it('does not serve stale hierarchy memos to a later request in the same process', function () {
+    $p = User::factory()->principal()->create();
+    $teacher = User::factory()->teacher()->create();
+
+    $this->actingAs($p)->get('/admin/students')
+        ->assertInertia(fn ($page) => $page->has('students', 0));
+    $this->actingAs($p)->post('/admin/students', studentPayload([$teacher->id]))->assertRedirect();
+    $this->actingAs($p)->get('/admin/students')
+        ->assertInertia(fn ($page) => $page->has('students', 1));
+});

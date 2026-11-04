@@ -17,6 +17,12 @@ class Hierarchy
     /** @var array<string, array<int, Collection<int, int>>> results memoized per method and viewer id (bound as scoped: one request) */
     private array $memo = [];
 
+    /** Drop memoized lookups; called at the start of every routed request. */
+    public function flush(): void
+    {
+        $this->memo = [];
+    }
+
     /** @return Collection<int, int> */
     public function visibleUserIds(User $viewer): Collection
     {

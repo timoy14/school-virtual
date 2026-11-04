@@ -26,12 +26,6 @@ class AttendanceController extends Controller
 {
     private const PER_PAGE = 50;
 
-    /** @var Collection<int, Room>|null */
-    private ?Collection $roomOptions = null;
-
-    /** @var Collection<int, User>|null */
-    private ?Collection $teacherOptions = null;
-
     private const TOO_MANY = 'Too many rows — narrow the date range or add a filter.';
 
     public function __construct(private AttendanceReport $report, private Hierarchy $hierarchy) {}
@@ -39,7 +33,9 @@ class AttendanceController extends Controller
     public function index(Request $request): Response
     {
         $viewer = $request->user();
-        $f = $this->filters($request);
+        $rooms = $this->roomOptions($viewer);
+        $teachers = $this->teacherOptions($viewer);
+        $f = $this->filters($request, $rooms, $teachers);
         $tab = $request->query('tab') === 'logins' ? 'logins' : 'rooms';
 
         $data = $tab === 'logins'
@@ -55,15 +51,16 @@ class AttendanceController extends Controller
             'error' => $tooMany ? self::TOO_MANY : null,
             'rows' => $this->paginate($data, $request),
             'filters' => $f->toArray(),
-            'rooms' => $this->roomOptions($viewer)->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values(),
-            'teachers' => $this->teacherOptions($viewer)->map(fn ($u) => ['id' => $u->id, 'full_name' => $u->full_name])->values(),
+            'rooms' => $rooms->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values(),
+            'teachers' => $teachers->map(fn ($u) => ['id' => $u->id, 'full_name' => $u->full_name])->values(),
             'roles' => collect($this->allowedRoles($viewer))->map(fn (Role $r) => ['value' => $r->value, 'label' => $r->label()])->values(),
         ]);
     }
 
     public function export(Request $request): BinaryFileResponse
     {
-        $f = $this->filters($request);
+        $viewer = $request->user();
+        $f = $this->filters($request, $this->roomOptions($viewer), $this->teacherOptions($viewer));
 
         $rows = $this->report->rows($request->user(), $f);
         $this->guardCap($rows);
@@ -76,7 +73,8 @@ class AttendanceController extends Controller
 
     public function exportLogins(Request $request): BinaryFileResponse
     {
-        $f = $this->filters($request);
+        $viewer = $request->user();
+        $f = $this->filters($request, $this->roomOptions($viewer), $this->teacherOptions($viewer));
 
         $rows = $this->loginRows($request->user(), $f);
         $this->guardCap($rows);
@@ -104,15 +102,19 @@ class AttendanceController extends Controller
         }
     }
 
-    private function filters(Request $request): AttendanceFilters
+    /**
+     * @param  Collection<int, Room>  $rooms
+     * @param  Collection<int, User>  $teachers
+     */
+    private function filters(Request $request, Collection $rooms, Collection $teachers): AttendanceFilters
     {
         $viewer = $request->user();
         $tz = config('app.timezone');
         $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'room_id' => ['nullable', 'integer', Rule::in($this->roomOptions($viewer)->modelKeys())],
-            'teacher_id' => ['nullable', 'integer', Rule::in($this->teacherOptions($viewer)->modelKeys())],
+            'room_id' => ['nullable', 'integer', Rule::in($rooms->modelKeys())],
+            'teacher_id' => ['nullable', 'integer', Rule::in($teachers->modelKeys())],
             'role' => ['nullable', Rule::in(array_map(fn (Role $r) => $r->value, $this->allowedRoles($viewer)))],
         ]);
 
@@ -136,7 +138,7 @@ class AttendanceController extends Controller
     /** @return Collection<int, Room> */
     private function roomOptions(User $viewer): Collection
     {
-        return $this->roomOptions ??= $this->loadRoomOptions($viewer);
+        return $this->loadRoomOptions($viewer);
     }
 
     /** @return Collection<int, Room> */
@@ -154,7 +156,7 @@ class AttendanceController extends Controller
     /** @return Collection<int, User> */
     private function teacherOptions(User $viewer): Collection
     {
-        return $this->teacherOptions ??= User::query()->whereIn('id', $this->hierarchy->assignableTeacherIds($viewer)->all())
+        return User::query()->whereIn('id', $this->hierarchy->assignableTeacherIds($viewer)->all())
             ->orderBy('first_name')->orderBy('last_name')->get();
     }
 

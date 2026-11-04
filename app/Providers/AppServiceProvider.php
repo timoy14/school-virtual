@@ -50,8 +50,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
-        // Scoped bindings only reset between real requests; drop the memo whenever a new route is matched.
-        Event::listen(RouteMatched::class, fn () => $this->app->forgetInstance(Hierarchy::class));
+        // Scoped bindings only reset between real requests; flush the memo whenever a new route is matched (controllers keep their injected instance).
+        Event::listen(RouteMatched::class, fn () => $this->app->make(Hierarchy::class)->flush());
     }
 
     /**
