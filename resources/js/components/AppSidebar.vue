@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { BookOpen, FolderGit2, LayoutGrid, Users } from '@lucide/vue';
+import { BookOpen, FolderGit2, GraduationCap, LayoutGrid, Users } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -28,6 +28,11 @@ const mainNavItems = computed<NavItem[]>(() => [
     },
     ...(page.props.auth.user?.role === 'principal'
         ? [{ title: 'Staff', href: '/admin/staff', icon: Users }]
+        : []),
+    ...(['principal', 'head_teacher', 'teacher'].includes(
+        page.props.auth.user?.role ?? '',
+    )
+        ? [{ title: 'Students', href: '/admin/students', icon: GraduationCap }]
         : []),
 ]);
 

@@ -2,6 +2,7 @@
 
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\StudentController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +36,16 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('{user}', [StaffController::class, 'update'])->name('update');
         Route::post('{user}/deactivate', [StaffController::class, 'deactivate'])->name('deactivate');
         Route::post('{user}/activate', [StaffController::class, 'activate'])->name('activate');
+    });
+
+    Route::middleware('role:principal,head_teacher,teacher')->prefix('admin/students')->name('admin.students.')->group(function () {
+        Route::get('/', [StudentController::class, 'index'])->name('index');
+        Route::post('/', [StudentController::class, 'store'])->name('store');
+        Route::put('{student}', [StudentController::class, 'update'])->name('update');
+        Route::post('{student}/approve', [StudentController::class, 'approve'])->name('approve');
+        Route::post('{student}/reset-password', [StudentController::class, 'resetPassword'])->name('reset-password');
+        Route::post('{student}/deactivate', [StudentController::class, 'deactivate'])->name('deactivate');
+        Route::post('{student}/activate', [StudentController::class, 'activate'])->name('activate');
     });
 });
 
