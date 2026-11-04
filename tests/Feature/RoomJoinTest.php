@@ -164,6 +164,19 @@ it('renders the live page for a teacher', function () {
         ->where('room.closes_at', fn ($v) => str_starts_with($v, '2026-11-04T09:00:00')));
 });
 
+it('renders the live page for a student with the window close time', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    $s = User::factory()->student()->create();
+    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+
+    $this->actingAs($s)->get("/rooms/{$room->id}")->assertInertia(fn (Assert $p) => $p
+        ->component('Rooms/Live')
+        ->where('room.is_teacher', false)
+        ->where('room.is_observer', false)
+        ->where('room.identity', "u{$s->id}")
+        ->where('room.closes_at', fn ($v) => str_starts_with($v, '2026-11-04T09:00:00')));
+});
+
 it('redirects a locked student to the room list with a flash', function () {
     $this->travelTo('2026-11-03 08:30:00');
     $s = User::factory()->student()->create();
@@ -183,7 +196,7 @@ it('shows the principal as observer on the live page', function () {
     $room = joinRoom(User::factory()->teacher()->create());
 
     $this->actingAs(User::factory()->principal()->create())->get("/rooms/{$room->id}")
-        ->assertInertia(fn (Assert $p) => $p->where('room.is_observer', true)->where('room.is_teacher', false));
+        ->assertInertia(fn (Assert $p) => $p->component('Rooms/Live')->where('room.is_observer', true)->where('room.is_teacher', false));
 });
 
 it('still serves /rooms/create before the {room} route', function () {
