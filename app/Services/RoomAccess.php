@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\UserStatus;
+use App\Models\Room;
+use App\Models\RoomPresence;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+
+class RoomAccess
+{
+    public function check(User $user, Room $room, CarbonImmutable $at): AccessResult
+    {
+        if ($user->status !== UserStatus::Active) {
+            return AccessResult::deny('inactive');
+        }
+
+        $isTeacher = $this->isRosteredTeacher($user, $room);
+
+        if ($isTeacher) {
+            return $this->withCapacity($user, $room, observer: false);
+        }
+
+        if ($user->isPrincipal()) {
+            return AccessResult::allow(observer: true);
+        }
+
+        if (! $room->students()->where('users.id', $user->id)->exists()) {
+            return AccessResult::deny('not_assigned');
+        }
+
+        if ((new RoomSchedule($room))->currentWindow($at) === null) {
+            return AccessResult::deny('locked');
+        }
+
+        return $this->withCapacity($user, $room, observer: false);
+    }
+
+    public function isRosteredTeacher(User $user, Room $room): bool
+    {
+        return $room->teachers()->where('users.id', $user->id)->exists();
+    }
+
+    private function withCapacity(User $user, Room $room, bool $observer): AccessResult
+    {
+        $open = RoomPresence::query()->where('room_id', $room->id)->open()->where('observer', false);
+
+        $alreadyPresent = (clone $open)->where('user_id', $user->id)->exists();
+        $count = (clone $open)->distinct()->count('user_id');
+
+        if (! $alreadyPresent && $count >= Room::CAPACITY) {
+            return AccessResult::deny('full');
+        }
+
+        return AccessResult::allow($observer);
+    }
+}

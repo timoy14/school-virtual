@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Room;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -70,6 +71,14 @@ class RoomSchedule
         }
 
         return $out;
+    }
+
+    public function label(): string
+    {
+        $days = collect($this->room->weekdays)->sort()->map(fn ($d) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][$d])->implode(', ');
+        $fmt = fn (string $t) => Carbon::createFromFormat('H:i:s', strlen($t) === 5 ? $t.':00' : $t)->format('g:i A');
+
+        return $days.' '.$fmt($this->room->start_time).' – '.$fmt($this->room->end_time);
     }
 
     private function local(CarbonImmutable $d): CarbonImmutable

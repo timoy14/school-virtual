@@ -30,6 +30,9 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="LIVEKIT_URL" value="wss://test.livekit.invalid"/>
+        <env name="LIVEKIT_API_KEY" value="testkey"/>
+        <env name="LIVEKIT_API_SECRET" value="test-secret-0123456789-abcdefghijklmnop"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

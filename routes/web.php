@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\RoomCancellationController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\RoomJoinController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'active'])->group(function () {
     Route::redirect('dashboard', '/rooms')->name('dashboard');
     Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
+    Route::get('rooms/{room}', [RoomJoinController::class, 'show'])->whereNumber('room')->name('rooms.show');
+    Route::post('rooms/{room}/join', [RoomJoinController::class, 'join'])->whereNumber('room')->name('rooms.join');
 
     Route::middleware('role:principal')->prefix('admin/staff')->name('admin.staff.')->group(function () {
         Route::get('/', [StaffController::class, 'index'])->name('index');

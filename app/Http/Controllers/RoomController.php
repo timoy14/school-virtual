@@ -9,7 +9,6 @@ use App\Models\Room;
 use App\Models\User;
 use App\Services\Hierarchy;
 use App\Services\RoomSchedule;
-use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,7 +38,7 @@ class RoomController extends Controller
             return [
                 'id' => $room->id,
                 'name' => $room->name,
-                'schedule_label' => $this->scheduleLabel($room),
+                'schedule_label' => $schedule->label(),
                 'is_open' => $window !== null,
                 'opens_at' => $window ? null : $schedule->nextOpening($now)?->toIso8601String(),
                 'closes_at' => $window ? $window['end']->toIso8601String() : null,
@@ -54,14 +53,6 @@ class RoomController extends Controller
             'rooms' => $rooms,
             'canCreate' => $user->teaches() || $user->isPrincipal(),
         ]);
-    }
-
-    private function scheduleLabel(Room $room): string
-    {
-        $days = collect($room->weekdays)->sort()->map(fn ($d) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][$d])->implode(', ');
-        $fmt = fn (string $t) => Carbon::createFromFormat('H:i:s', strlen($t) === 5 ? $t.':00' : $t)->format('g:i A');
-
-        return $days.' '.$fmt($room->start_time).' – '.$fmt($room->end_time);
     }
 
     public function create(Request $request): Response
