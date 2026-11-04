@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserStatus;
+use App\Http\Controllers\Admin\StaffController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,14 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+
+    Route::middleware('role:principal')->prefix('admin/staff')->name('admin.staff.')->group(function () {
+        Route::get('/', [StaffController::class, 'index'])->name('index');
+        Route::post('/', [StaffController::class, 'store'])->name('store');
+        Route::put('{user}', [StaffController::class, 'update'])->name('update');
+        Route::post('{user}/deactivate', [StaffController::class, 'deactivate'])->name('deactivate');
+        Route::post('{user}/activate', [StaffController::class, 'activate'])->name('activate');
+    });
 });
 
 require __DIR__.'/settings.php';
