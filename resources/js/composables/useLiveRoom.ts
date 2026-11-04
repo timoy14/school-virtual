@@ -36,7 +36,7 @@ export type JoinError =
     | 'connect_failed'
     | 'network';
 
-export type EndReason = 'removed' | 'left' | 'lost';
+export type EndReason = 'removed' | 'left' | 'lost' | 'replaced';
 
 type JoinPayload = {
     token: string;
@@ -308,6 +308,9 @@ export function useLiveRoom(roomId: number) {
                     reason === DisconnectReason.ROOM_DELETED
                 ) {
                     endReason.value = 'removed';
+                } else if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+                    // The same user joined from another tab/device; LiveKit dropped this one.
+                    endReason.value = 'replaced';
                 } else if (
                     leaving ||
                     reason === DisconnectReason.CLIENT_INITIATED
@@ -528,13 +531,19 @@ export function useLiveRoom(roomId: number) {
                 !room.localParticipant.isScreenShareEnabled,
             );
         } catch (e) {
-            // Cancelling the browser's picker throws NotAllowedError — not worth an error banner.
-            if (!(e instanceof Error && e.name === 'NotAllowedError')) {
-                mediaError.value = "Couldn't start screen sharing.";
-            }
+            // Cancelling the picker and an OS-level denial both raise NotAllowedError, so the
+            // hint shows for either; it is a dismissible banner, never a blocker.
+            mediaError.value =
+                e instanceof Error && e.name === 'NotAllowedError'
+                    ? 'Screen sharing was blocked. On Mac, allow your browser in System Settings → Privacy & Security → Screen Recording.'
+                    : "Couldn't start screen sharing.";
         }
 
         sync();
+    }
+
+    function dismissMediaError(): void {
+        mediaError.value = null;
     }
 
     async function startAudio(): Promise<void> {
@@ -578,6 +587,7 @@ export function useLiveRoom(roomId: number) {
         toggleDeafen,
         toggleShare,
         startAudio,
+        dismissMediaError,
         leave,
     };
 }

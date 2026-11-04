@@ -200,6 +200,19 @@ async function sendMessage(
                             You were disconnected from the class.
                         </p>
                     </template>
+                    <template v-else-if="live.endReason.value === 'replaced'">
+                        <h2 class="text-lg font-semibold">Joined elsewhere</h2>
+                        <p class="mt-1 text-sm text-zinc-400">
+                            You joined this class from another tab or device.
+                        </p>
+                        <button
+                            type="button"
+                            class="mt-5 rounded-lg bg-zinc-700 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-600"
+                            @click="leave()"
+                        >
+                            Back to rooms
+                        </button>
+                    </template>
                     <template v-else>
                         <h2 class="text-lg font-semibold">{{ room.name }}</h2>
                         <p class="mt-1 text-sm text-zinc-400">
@@ -221,6 +234,16 @@ async function sendMessage(
                         {{ JOIN_ERRORS[live.joinError.value] }}
                     </p>
                     <button
+                        v-if="live.endReason.value === 'replaced'"
+                        type="button"
+                        class="mt-3 block w-full text-sm text-zinc-400 underline hover:text-zinc-200 disabled:opacity-50"
+                        :disabled="live.status.value === 'connecting'"
+                        @click="live.connect()"
+                    >
+                        Use this tab instead
+                    </button>
+                    <button
+                        v-else
                         type="button"
                         class="mt-5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                         :disabled="live.status.value === 'connecting'"
@@ -241,10 +264,18 @@ async function sendMessage(
                 <template v-else>
                     <p
                         v-if="live.mediaError.value"
-                        class="mb-3 rounded-lg bg-red-950/60 px-3 py-2 text-sm text-red-300"
+                        class="mb-3 flex items-start justify-between gap-3 rounded-lg bg-red-950/60 px-3 py-2 text-sm text-red-300"
                         role="alert"
                     >
-                        {{ live.mediaError.value }}
+                        <span>{{ live.mediaError.value }}</span>
+                        <button
+                            type="button"
+                            class="shrink-0 text-red-200 hover:text-white"
+                            aria-label="Dismiss"
+                            @click="live.dismissMediaError()"
+                        >
+                            ✕
+                        </button>
                     </p>
                     <button
                         v-if="live.audioBlocked.value"
