@@ -35,10 +35,27 @@ class LiveKitWebhookController extends Controller
             : CarbonImmutable::now();
 
         $id = $event['id'] ?? '';
-        if ($id !== '' && ! Cache::add("livekit:webhook:{$id}", true, now()->addDay())) {
+        $seenKey = "livekit:webhook:{$id}";
+        if ($id !== '' && ! Cache::add($seenKey, true, now()->addDay())) {
             return response()->noContent();
         }
 
+        try {
+            $this->handle($event, $room, $at);
+        } catch (\Throwable $e) {
+            // Allow LiveKit's retry to be processed.
+            if ($id !== '') {
+                Cache::forget($seenKey);
+            }
+
+            throw $e;
+        }
+
+        return response()->noContent();
+    }
+
+    private function handle(array $event, Room $room, CarbonImmutable $at): void
+    {
         DB::transaction(function () use ($event, $room, $at) {
             Room::whereKey($room->id)->lockForUpdate()->first();
 
@@ -49,8 +66,6 @@ class LiveKitWebhookController extends Controller
                 default => null,
             };
         });
-
-        return response()->noContent();
     }
 
     private function userId(?string $identity): ?int
@@ -96,7 +111,8 @@ class LiveKitWebhookController extends Controller
         }
 
         // Remember the leave so a delayed, out-of-order join cannot open a stale row.
-        Cache::put($this->leftKey($room, $userId), $at->getTimestamp(), now()->addDay());
+        $key = $this->leftKey($room, $userId);
+        Cache::put($key, max((int) Cache::get($key, 0), $at->getTimestamp()), now()->addDay());
 
         RoomPresence::where('room_id', $room->id)->where('user_id', $userId)->open()
             ->where('joined_at', '<=', $at)

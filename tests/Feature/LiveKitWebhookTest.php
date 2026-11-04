@@ -204,3 +204,36 @@ it('logs a warning when verification fails', function () {
     hook()->assertUnauthorized();
     Log::shouldHaveReceived('warning')->once();
 });
+
+it('processes a retried event id after a failed first attempt', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['id' => 'EV_9', 'event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000000]);
+    $failed = false;
+    RoomPresence::creating(function () use (&$failed) {
+        if (! $failed) {
+            $failed = true;
+            throw new RuntimeException('db down');
+        }
+    });
+    $this->withoutExceptionHandling();
+    expect(fn () => hook())->toThrow(RuntimeException::class);
+    expect(RoomPresence::count())->toBe(0);
+
+    hook()->assertNoContent();
+    expect(RoomPresence::count())->toBe(1);
+});
+
+it('creates a new open row when a user leaves at 08:10 and rejoins at 08:20', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    $t = CarbonImmutable::parse('2026-11-04 08:00', config('app.timezone'));
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => $t->getTimestamp()]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_left', 'created_at' => $t->addMinutes(10)->getTimestamp()]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => $t->addMinutes(20)->getTimestamp()]);
+    hook();
+    expect(RoomPresence::count())->toBe(2)->and(RoomPresence::open()->count())->toBe(1);
+});
