@@ -33,6 +33,7 @@ type LoginRow = {
 
 const props = defineProps<{
     tab: 'rooms' | 'logins';
+    error: string | null;
     rows: {
         data: (AttendanceRow & LoginRow)[];
         links: { url: string | null; label: string; active: boolean }[];
@@ -151,7 +152,9 @@ const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm';
             </Button>
         </form>
 
-        <div class="overflow-x-auto rounded-lg border">
+        <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+
+        <div v-else class="overflow-x-auto rounded-lg border">
             <table v-if="tab === 'rooms'" class="w-full text-left text-sm">
                 <thead class="border-b bg-muted/50">
                     <tr>
@@ -220,7 +223,7 @@ const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm';
             </table>
         </div>
 
-        <nav v-if="rows.links.length > 3" class="flex flex-wrap gap-1">
+        <nav v-if="!error && rows.links.length > 3" class="flex flex-wrap gap-1">
             <template v-for="(l, i) in rows.links" :key="i">
                 <Link
                     v-if="l.url"

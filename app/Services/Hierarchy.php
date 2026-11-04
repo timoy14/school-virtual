@@ -40,16 +40,33 @@ class Hierarchy
             return true;
         }
 
-        // Teachers never see other teachers; head teachers never see the
-        // principal or other head teachers.
-        if ($viewer->role === Role::Teacher && $target->teaches()) {
-            return false;
-        }
-        if ($viewer->isHeadTeacher() && ($target->isPrincipal() || $target->isHeadTeacher())) {
+        if (! $this->roleAllowsAttendance($viewer, $target)) {
             return false;
         }
 
         return $this->visibleUserIds($viewer)->contains($target->id);
+    }
+
+    /**
+     * Users whose attendance the viewer may see (themselves included), loaded in one pass.
+     *
+     * @return Collection<int, User>
+     */
+    public function attendanceVisibleUsers(User $viewer): Collection
+    {
+        return User::query()->whereIn('id', $this->visibleUserIds($viewer)->all())->get()
+            ->filter(fn (User $u) => $u->is($viewer) || $viewer->isPrincipal() || $this->roleAllowsAttendance($viewer, $u))
+            ->values();
+    }
+
+    /** Role rules: teachers never see other teachers; head teachers never see the principal or other head teachers. */
+    private function roleAllowsAttendance(User $viewer, User $target): bool
+    {
+        if ($viewer->role === Role::Teacher && $target->teaches()) {
+            return false;
+        }
+
+        return ! ($viewer->isHeadTeacher() && ($target->isPrincipal() || $target->isHeadTeacher()));
     }
 
     /** @return Collection<int, int> */

@@ -5,10 +5,13 @@ namespace App\Exports;
 use App\Services\AttendanceRow;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class AttendanceExport implements FromCollection, WithHeadings
+class AttendanceExport implements FromCollection, WithCustomValueBinder, WithHeadings
 {
+    use StringValueBinder;
+
     /** @param Collection<int, AttendanceRow> $rows */
     public function __construct(private Collection $rows) {}
 

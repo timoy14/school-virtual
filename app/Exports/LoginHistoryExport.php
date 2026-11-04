@@ -4,10 +4,13 @@ namespace App\Exports;
 
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class LoginHistoryExport implements FromCollection, WithHeadings
+class LoginHistoryExport implements FromCollection, WithCustomValueBinder, WithHeadings
 {
+    use StringValueBinder;
+
     /** @param Collection<int, array<string, mixed>> $rows rows from AttendanceController::loginRows() */
     public function __construct(private Collection $rows) {}
 

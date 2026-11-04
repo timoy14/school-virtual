@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -24,6 +25,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class AttendanceController extends Controller
 {
     private const PER_PAGE = 50;
+
+    private const TOO_MANY = 'Too many rows — narrow the date range or add a filter.';
 
     public function __construct(private AttendanceReport $report, private Hierarchy $hierarchy) {}
 
@@ -36,9 +39,14 @@ class AttendanceController extends Controller
         $data = $tab === 'logins'
             ? $this->loginRows($viewer, $f)
             : $this->report->rows($viewer, $f)->map(fn ($r) => $r->toArray());
+        $tooMany = $data->count() > $this->maxRows();
+        if ($tooMany) {
+            $data = collect();
+        }
 
         return Inertia::render('Attendance/Index', [
             'tab' => $tab,
+            'error' => $tooMany ? self::TOO_MANY : null,
             'rows' => $this->paginate($data, $request),
             'filters' => [
                 'from' => $f->from->toDateString(),
@@ -57,8 +65,11 @@ class AttendanceController extends Controller
     {
         $f = $this->filters($request);
 
+        $rows = $this->report->rows($request->user(), $f);
+        $this->guardCap($rows);
+
         return Excel::download(
-            new AttendanceExport($this->report->rows($request->user(), $f)),
+            new AttendanceExport($rows),
             "attendance-{$f->from->toDateString()}-{$f->to->toDateString()}.xlsx",
         );
     }
@@ -67,10 +78,25 @@ class AttendanceController extends Controller
     {
         $f = $this->filters($request);
 
+        $rows = $this->loginRows($request->user(), $f);
+        $this->guardCap($rows);
+
         return Excel::download(
-            new LoginHistoryExport($this->loginRows($request->user(), $f)),
+            new LoginHistoryExport($rows),
             "login-history-{$f->from->toDateString()}-{$f->to->toDateString()}.xlsx",
         );
+    }
+
+    private function maxRows(): int
+    {
+        return (int) config('attendance.export_max_rows', 20000);
+    }
+
+    private function guardCap(Collection $rows): void
+    {
+        if ($rows->count() > $this->maxRows()) {
+            throw ValidationException::withMessages(['range' => self::TOO_MANY]);
+        }
     }
 
     private function filters(Request $request): AttendanceFilters
@@ -135,21 +161,17 @@ class AttendanceController extends Controller
     private function loginRows(User $viewer, AttendanceFilters $f): Collection
     {
         $tz = config('app.timezone');
-        $users = User::query()->whereIn('id', $this->hierarchy->visibleUserIds($viewer)->all())
-            ->when($f->role, fn ($q, $role) => $q->where('role', $role->value))
-            ->get()
-            // Same semantics as Hierarchy::canViewAttendanceOf, without a query per user.
-            ->filter(fn (User $u) => $u->is($viewer) || match (true) {
-                $viewer->isPrincipal() => true,
-                $viewer->isHeadTeacher() => ! ($u->isPrincipal() || $u->isHeadTeacher()),
-                default => ! $u->teaches() && ! $u->isPrincipal(),
-            })->keyBy('id');
+        $users = $this->hierarchy->attendanceVisibleUsers($viewer)
+            ->when($f->role, fn ($c, $role) => $c->filter(fn (User $u) => $u->role === $role))
+            ->keyBy('id');
 
         return SiteSession::query()
             ->whereIn('user_id', $users->keys()->all())
             ->where('logged_in_at', '>=', $f->from->setTimezone($tz)->startOfDay())
             ->where('logged_in_at', '<=', $f->to->setTimezone($tz)->endOfDay())
             ->orderByDesc('logged_in_at')
+            ->select(['user_id', 'logged_in_at', 'last_seen_at', 'logged_out_at', 'ended_by'])
+            ->limit($this->maxRows() + 1)
             ->get()
             ->map(function (SiteSession $s) use ($users, $tz) {
                 $u = $users[$s->user_id];
