@@ -4,7 +4,10 @@ use App\Models\Room;
 use App\Models\RoomPresence;
 use App\Models\User;
 use App\Services\LiveKit\RoomControl;
+use Illuminate\Broadcasting\Broadcasters\NullBroadcaster;
+use Illuminate\Contracts\Broadcasting\BroadcastException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Broadcast;
 use Tests\TestCase;
 
 /*
@@ -109,4 +112,16 @@ function openPresence(Room $room, User $u, string $joined, bool $observer = fals
 {
     return RoomPresence::create(['room_id' => $room->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}",
         'joined_at' => $joined, 'observer' => $observer]);
+}
+
+function useThrowingBroadcaster(): void
+{
+    Broadcast::extend('throwing', fn () => new class extends NullBroadcaster
+    {
+        public function broadcast(array $channels, $event, array $payload = []): void
+        {
+            throw new BroadcastException('reverb down');
+        }
+    });
+    config(['broadcasting.default' => 'throwing', 'broadcasting.connections.throwing' => ['driver' => 'throwing']]);
 }

@@ -99,3 +99,18 @@ it('does not delete a message belonging to another room', function () {
     $msg = ChatMessage::create(['room_id' => $room2->id, 'user_id' => $this->teacher->id, 'body' => 'x']);
     $this->actingAs($this->teacher)->deleteJson("/rooms/{$this->room->id}/messages/{$msg->id}")->assertNotFound();
 });
+
+it('still returns 201 and persists when broadcasting fails', function () {
+    useThrowingBroadcaster();
+
+    $this->actingAs($this->student)->postJson("/rooms/{$this->room->id}/messages", ['body' => 'hi'])->assertCreated();
+    expect(ChatMessage::count())->toBe(1);
+});
+
+it('throttles message posts at 30 per minute', function () {
+    $this->actingAs($this->student);
+    foreach (range(1, 30) as $i) {
+        $this->postJson("/rooms/{$this->room->id}/messages", ['body' => "m{$i}"])->assertCreated();
+    }
+    $this->postJson("/rooms/{$this->room->id}/messages", ['body' => 'm31'])->assertStatus(429);
+});

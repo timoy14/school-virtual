@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ChecksRoomAccess;
 use App\Models\Room;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +42,7 @@ class HandController extends Controller
             return $hands;
         });
 
-        HandChanged::dispatch($room->id, $hands);
+        $this->broadcastSafely(fn () => HandChanged::dispatch($room->id, $hands));
 
         return response()->json($hands);
     }
@@ -56,7 +57,7 @@ class HandController extends Controller
             array_filter($hands, fn (array $h) => $h['user_id'] !== $user->id)
         ));
 
-        HandChanged::dispatch($room->id, $hands);
+        $this->broadcastSafely(fn () => HandChanged::dispatch($room->id, $hands));
 
         return response()->json($hands);
     }
@@ -73,11 +74,15 @@ class HandController extends Controller
      */
     private function mutate(Room $room, callable $change): array
     {
-        return Cache::lock("room:{$room->id}:hands:lock", 5)->block(5, function () use ($room, $change) {
-            $hands = $change($this->hands($room));
-            Cache::put("room:{$room->id}:hands", $hands, now()->addHours(12));
+        try {
+            return Cache::lock("room:{$room->id}:hands:lock", 5)->block(2, function () use ($room, $change) {
+                $hands = $change($this->hands($room));
+                Cache::put("room:{$room->id}:hands", $hands, now()->addHours(12));
 
-            return $hands;
-        });
+                return $hands;
+            });
+        } catch (LockTimeoutException) {
+            abort(response()->json(['reason' => 'busy'], 409));
+        }
     }
 }

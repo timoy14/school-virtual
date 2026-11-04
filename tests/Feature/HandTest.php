@@ -2,6 +2,8 @@
 
 use App\Events\HandChanged;
 use App\Models\User;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -61,4 +63,29 @@ it('lets a teacher or principal lower anyone', function () {
 
 it('hides hands from non-members', function () {
     $this->actingAs($this->outsider)->getJson("/rooms/{$this->room->id}/hands")->assertForbidden();
+});
+
+it('still returns 200 and keeps the hand when broadcasting fails', function () {
+    useThrowingBroadcaster();
+
+    $this->actingAs($this->a)->postJson("/rooms/{$this->room->id}/hand")->assertOk();
+    expect(Cache::get("room:{$this->room->id}:hands"))->toHaveCount(1);
+});
+
+it('throttles hand raises at 30 per minute', function () {
+    $this->actingAs($this->a);
+    foreach (range(1, 30) as $i) {
+        $this->postJson("/rooms/{$this->room->id}/hand")->assertOk();
+    }
+    $this->postJson("/rooms/{$this->room->id}/hand")->assertStatus(429);
+});
+
+it('returns 409 busy when the hands lock cannot be acquired', function () {
+    // Carbon is frozen by travelTo, so a real lock wait would never time out; simulate the timeout.
+    $lock = Mockery::mock(Lock::class);
+    $lock->shouldReceive('block')->andThrow(new LockTimeoutException);
+    Cache::partialMock()->shouldReceive('lock')->andReturn($lock);
+
+    $this->actingAs($this->a)->postJson("/rooms/{$this->room->id}/hand")
+        ->assertStatus(409)->assertJson(['reason' => 'busy']);
 });

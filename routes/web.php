@@ -44,10 +44,10 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::whereNumber(['room', 'message', 'user'])->group(function () {
         Route::get('rooms/{room}/messages', [ChatController::class, 'index'])->name('rooms.messages.index');
-        Route::post('rooms/{room}/messages', [ChatController::class, 'store'])->name('rooms.messages.store');
+        Route::post('rooms/{room}/messages', [ChatController::class, 'store'])->middleware('throttle:30,1')->name('rooms.messages.store');
         Route::delete('rooms/{room}/messages/{message}', [ChatController::class, 'destroy'])->name('rooms.messages.destroy');
         Route::get('rooms/{room}/hands', [HandController::class, 'index'])->name('rooms.hands.index');
-        Route::post('rooms/{room}/hand', [HandController::class, 'raise'])->name('rooms.hand.raise');
+        Route::post('rooms/{room}/hand', [HandController::class, 'raise'])->middleware('throttle:30,1')->name('rooms.hand.raise');
         Route::delete('rooms/{room}/hand/{user}', [HandController::class, 'lower'])->name('rooms.hand.lower');
     });
 

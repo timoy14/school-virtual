@@ -6,6 +6,7 @@ use App\Models\Room;
 use App\Models\User;
 use App\Services\RoomAccess;
 use Carbon\CarbonImmutable;
+use Throwable;
 
 trait ChecksRoomAccess
 {
@@ -19,5 +20,15 @@ trait ChecksRoomAccess
     protected function canModerate(User $user, Room $room): bool
     {
         return $user->isPrincipal() || app(RoomAccess::class)->isRosteredTeacher($user, $room);
+    }
+
+    /** The write is already persisted; a broadcast outage must not turn it into a 500. */
+    protected function broadcastSafely(callable $dispatch): void
+    {
+        try {
+            $dispatch();
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }

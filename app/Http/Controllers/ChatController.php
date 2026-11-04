@@ -40,7 +40,7 @@ class ChatController extends Controller
         $message = ChatMessage::create(['room_id' => $room->id, 'user_id' => $user->id, 'body' => $body]);
         $payload = $message->load('user')->toPayload(app(RoomAccess::class)->isRosteredTeacher($user, $room));
 
-        ChatMessageSent::dispatch($room->id, $payload);
+        $this->broadcastSafely(fn () => ChatMessageSent::dispatch($room->id, $payload));
 
         return response()->json($payload, 201);
     }
@@ -56,7 +56,7 @@ class ChatController extends Controller
         $message->save();
         $message->delete();
 
-        ChatMessageDeleted::dispatch($room->id, $message->id);
+        $this->broadcastSafely(fn () => ChatMessageDeleted::dispatch($room->id, $message->id));
 
         return response()->json(['id' => $message->id]);
     }
