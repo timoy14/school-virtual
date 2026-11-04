@@ -110,12 +110,12 @@ function fakeControl(): FakeRoomControl
     return $fake;
 }
 
-function enforceRoom(User $teacher, array $students = []): Room
+function enforceRoom(User $teacher, array $students = [], array $overrides = []): Room
 {
-    $room = new Room([
+    $room = new Room(array_merge([
         'name' => 'Math 7', 'weekdays' => [3], 'start_time' => '08:00', 'end_time' => '09:00',
         'starts_on' => '2026-11-01', 'ends_on' => '2027-03-31',
-    ]);
+    ], $overrides));
     $room->owner_id = $teacher->id;
     $room->livekit_name = 'room-'.uniqid();
     $room->save();

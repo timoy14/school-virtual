@@ -12,23 +12,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
-function joinRoom(User $owner, array $students = []): Room
-{
-    $room = new Room([
-        'name' => 'Math 7', 'weekdays' => [3], 'start_time' => '08:00', 'end_time' => '09:00',
-        'starts_on' => '2026-11-01', 'ends_on' => '2027-03-31',
-    ]);
-    $room->owner_id = $owner->id;
-    $room->livekit_name = 'room-'.uniqid();
-    $room->save();
-    $room->teachers()->attach($owner->id, ['role' => 'teacher', 'added_on' => '2026-11-01']);
-    foreach ($students as $s) {
-        $room->students()->attach($s->id, ['role' => 'student', 'added_on' => '2026-11-01']);
-    }
-
-    return $room;
-}
-
 function grants(string $jwt): object
 {
     return JWT::decode($jwt, new Key(config('livekit.api_secret'), 'HS256'))->video;
@@ -44,7 +27,7 @@ it('gives a rostered student a no-screen-share token inside the window', functio
     $this->travelTo('2026-11-04 08:30:00'); // Wednesday
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
 
     $res = $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertOk()
         ->assertJsonPath('identity', "u{$s->id}")
@@ -61,14 +44,14 @@ it('locks a student out at the window end', function () {
     $this->travelTo('2026-11-04 09:00:00');
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
 
     $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertForbidden()->assertJson(['reason' => 'locked']);
 });
 
 it('rejects an unrostered student', function () {
     $this->travelTo('2026-11-04 08:30:00');
-    $room = joinRoom(User::factory()->teacher()->create());
+    $room = enforceRoom(User::factory()->teacher()->create());
 
     $this->actingAs(User::factory()->student()->create())->postJson("/rooms/{$room->id}/join")
         ->assertForbidden()->assertJson(['reason' => 'not_assigned']);
@@ -77,7 +60,7 @@ it('rejects an unrostered student', function () {
 it('lets the teacher in on a non-class day with screen share', function () {
     $this->travelTo('2026-11-03 15:00:00'); // Tuesday
     $t = User::factory()->teacher()->create();
-    $room = joinRoom($t);
+    $room = enforceRoom($t);
 
     $res = $this->actingAs($t)->postJson("/rooms/{$room->id}/join")->assertOk()->assertJsonPath('closes_at', null);
 
@@ -86,7 +69,7 @@ it('lets the teacher in on a non-class day with screen share', function () {
 
 it('lets the principal observe without publishing', function () {
     $this->travelTo('2026-11-03 15:00:00');
-    $room = joinRoom(User::factory()->teacher()->create());
+    $room = enforceRoom(User::factory()->teacher()->create());
 
     $res = $this->actingAs(User::factory()->principal()->create())->postJson("/rooms/{$room->id}/join")
         ->assertOk()->assertJsonPath('observer', true);
@@ -98,7 +81,7 @@ it('returns 409 full for a student when 11 are present, but admits the principal
     $this->travelTo('2026-11-04 08:30:00');
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
     present($room, $t);
     User::factory()->student()->count(10)->create()->each(fn ($u) => present($room, $u));
 
@@ -110,7 +93,7 @@ it('does not count observers or closed presences toward capacity, and lets a pre
     $this->travelTo('2026-11-04 08:30:00');
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
     present($room, User::factory()->principal()->create(), observer: true);
     User::factory()->student()->count(9)->create()->each(fn ($u) => present($room, $u));
     $gone = User::factory()->student()->create();
@@ -127,7 +110,7 @@ it('does not count observers or closed presences toward capacity, and lets a pre
 it('refuses a pending student at both the middleware and RoomAccess', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $s = User::factory()->student()->pending()->create();
-    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room = enforceRoom(User::factory()->teacher()->create(), [$s]);
 
     $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertRedirect('/pending');
 
@@ -137,13 +120,13 @@ it('refuses a pending student at both the middleware and RoomAccess', function (
 
 it('refuses a deactivated user in RoomAccess', function () {
     $s = User::factory()->student()->deactivated()->create();
-    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room = enforceRoom(User::factory()->teacher()->create(), [$s]);
 
     expect(app(RoomAccess::class)->check($s, $room, CarbonImmutable::now())->reason)->toBe('inactive');
 });
 
 it('requires login to join', function () {
-    $room = joinRoom(User::factory()->teacher()->create());
+    $room = enforceRoom(User::factory()->teacher()->create());
 
     $this->postJson("/rooms/{$room->id}/join")->assertUnauthorized();
 });
@@ -151,7 +134,7 @@ it('requires login to join', function () {
 it('renders the live page for a teacher', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $t = User::factory()->teacher()->create();
-    $room = joinRoom($t);
+    $room = enforceRoom($t);
 
     $this->actingAs($t)->get("/rooms/{$room->id}")->assertInertia(fn (Assert $p) => $p
         ->component('Rooms/Live')
@@ -167,7 +150,7 @@ it('renders the live page for a teacher', function () {
 it('renders the live page for a student with the window close time', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $s = User::factory()->student()->create();
-    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room = enforceRoom(User::factory()->teacher()->create(), [$s]);
 
     $this->actingAs($s)->get("/rooms/{$room->id}")->assertInertia(fn (Assert $p) => $p
         ->component('Rooms/Live')
@@ -180,20 +163,20 @@ it('renders the live page for a student with the window close time', function ()
 it('redirects a locked student to the room list with a flash', function () {
     $this->travelTo('2026-11-03 08:30:00');
     $s = User::factory()->student()->create();
-    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room = enforceRoom(User::factory()->teacher()->create(), [$s]);
 
     $this->actingAs($s)->get("/rooms/{$room->id}")->assertRedirect('/rooms')
         ->assertSessionHas('status', "This room isn't open yet.");
 });
 
 it('forbids an unrostered student from the live page', function () {
-    $room = joinRoom(User::factory()->teacher()->create());
+    $room = enforceRoom(User::factory()->teacher()->create());
 
     $this->actingAs(User::factory()->student()->create())->get("/rooms/{$room->id}")->assertForbidden();
 });
 
 it('shows the principal as observer on the live page', function () {
-    $room = joinRoom(User::factory()->teacher()->create());
+    $room = enforceRoom(User::factory()->teacher()->create());
 
     $this->actingAs(User::factory()->principal()->create())->get("/rooms/{$room->id}")
         ->assertInertia(fn (Assert $p) => $p->component('Rooms/Live')->where('room.is_observer', true)->where('room.is_teacher', false));
@@ -208,7 +191,7 @@ it('clips a student token to the window end but not a teacher token', function (
     $this->travelTo('2026-11-04 08:59:50');
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
     $ttl = function ($u) use ($room) {
         $j = JWT::decode($this->actingAs($u)->postJson("/rooms/{$room->id}/join")->assertOk()->json('token'), new Key(config('livekit.api_secret'), 'HS256'));
 
@@ -225,7 +208,7 @@ it('returns 503 not_configured instead of a 500 when the secret is too short', f
     $this->travelTo('2026-11-04 08:30:00');
     config(['livekit.api_secret' => 'short']);
     $t = User::factory()->teacher()->create();
-    $room = joinRoom($t);
+    $room = enforceRoom($t);
 
     $this->actingAs($t)->postJson("/rooms/{$room->id}/join")->assertStatus(503)->assertJson(['reason' => 'not_configured']);
 });
@@ -234,7 +217,7 @@ it('counts a user with two open sessions once toward capacity', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $t = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
-    $room = joinRoom($t, [$s]);
+    $room = enforceRoom($t, [$s]);
     present($room, $t);
     present($room, $t);
     User::factory()->student()->count(9)->create()->each(fn ($u) => present($room, $u));
@@ -245,7 +228,7 @@ it('counts a user with two open sessions once toward capacity', function () {
 it('rejects a student removed from the roster', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $s = User::factory()->student()->create();
-    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room = enforceRoom(User::factory()->teacher()->create(), [$s]);
     $room->studentsIncludingRemoved()->updateExistingPivot($s->id, ['removed_on' => '2026-11-04']);
 
     $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertForbidden()->assertJson(['reason' => 'not_assigned']);
