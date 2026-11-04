@@ -1,65 +1,10 @@
 <?php
 
-use App\Models\Room;
-use App\Models\RoomPresence;
 use App\Models\User;
-use App\Services\LiveKit\RoomControl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
-
-class FakeRoomControl implements RoomControl
-{
-    public array $removed = [];
-
-    public array $muted = [];
-
-    public bool $failRemove = false;
-
-    public function removeParticipant(string $room, string $identity): void
-    {
-        $this->removed[] = [$room, $identity];
-        if ($this->failRemove) {
-            throw new RuntimeException('participant not found');
-        }
-    }
-
-    public function muteParticipant(string $room, string $identity): void
-    {
-        $this->muted[] = [$room, $identity];
-    }
-}
-
-function fakeControl(): FakeRoomControl
-{
-    $fake = new FakeRoomControl;
-    app()->instance(RoomControl::class, $fake);
-
-    return $fake;
-}
-
-function enforceRoom(User $teacher, array $students = []): Room
-{
-    $room = new Room([
-        'name' => 'Math 7', 'weekdays' => [3], 'start_time' => '08:00', 'end_time' => '09:00',
-        'starts_on' => '2026-11-01', 'ends_on' => '2027-03-31',
-    ]);
-    $room->owner_id = $teacher->id;
-    $room->livekit_name = 'room-'.uniqid();
-    $room->save();
-    $room->teachers()->attach($teacher->id, ['role' => 'teacher', 'added_on' => '2026-11-01']);
-    foreach ($students as $s) {
-        $room->students()->attach($s->id, ['role' => 'student', 'added_on' => '2026-11-01']);
-    }
-
-    return $room;
-}
-
-function openPresence(Room $room, User $u, string $joined, bool $observer = false): RoomPresence
-{
-    return RoomPresence::create(['room_id' => $room->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}",
-        'joined_at' => $joined, 'observer' => $observer]);
-}
 
 it('removes students after the window and closes at the window end', function () {
     $this->travelTo('2026-11-04 09:01:00'); // Wednesday
@@ -133,4 +78,47 @@ it('closes any presence older than 12 hours', function () {
     expect($tp->fresh()->left_at->format('Y-m-d H:i'))->toBe('2026-11-04 07:00')
         ->and($op->fresh()->left_at->format('Y-m-d H:i'))->toBe('2026-11-04 07:30')
         ->and($fresh->fresh()->left_at)->toBeNull();
+});
+
+it('removes and closes a presence whose user left the roster mid-class', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    $fake = fakeControl();
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = enforceRoom($t);
+    $sp = openPresence($room, $s, '2026-11-04 08:05:00');
+
+    $this->artisan('rooms:enforce-windows');
+
+    expect($fake->removed)->toBe([[$room->livekit_name, "u{$s->id}"]])
+        ->and($sp->fresh()->left_at->format('Y-m-d H:i'))->toBe('2026-11-04 08:30');
+});
+
+it('never sets left_at before joined_at', function () {
+    $this->travelTo('2026-11-04 09:30:00');
+    fakeControl();
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = enforceRoom($t, [$s]);
+    $sp = openPresence($room, $s, '2026-11-04 09:10:00'); // joined after window end (stale token)
+
+    $this->artisan('rooms:enforce-windows');
+
+    expect($sp->fresh()->left_at->format('H:i'))->toBe('09:10');
+});
+
+it('checks rosters once per room, not once per presence', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    fakeControl();
+    $t = User::factory()->teacher()->create();
+    $students = User::factory()->student()->count(5)->create();
+    $room = enforceRoom($t, $students->all());
+    foreach ($students as $s) {
+        openPresence($room, $s, '2026-11-04 08:05:00');
+    }
+    DB::enableQueryLog();
+    $this->artisan('rooms:enforce-windows');
+    $roster = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'room_user'));
+
+    expect($roster)->toHaveCount(2);
 });

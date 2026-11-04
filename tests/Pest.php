@@ -1,5 +1,9 @@
 <?php
 
+use App\Models\Room;
+use App\Models\RoomPresence;
+use App\Models\User;
+use App\Services\LiveKit\RoomControl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +51,62 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+class FakeRoomControl implements RoomControl
+{
+    public array $removed = [];
+
+    public array $muted = [];
+
+    public bool $failRemove = false;
+
+    public ?Throwable $muteError = null;
+
+    public function removeParticipant(string $room, string $identity): void
+    {
+        $this->removed[] = [$room, $identity];
+        if ($this->failRemove) {
+            throw new RuntimeException('participant not found');
+        }
+    }
+
+    public function muteParticipant(string $room, string $identity): void
+    {
+        $this->muted[] = [$room, $identity];
+        if ($this->muteError) {
+            throw $this->muteError;
+        }
+    }
+}
+
+function fakeControl(): FakeRoomControl
+{
+    $fake = new FakeRoomControl;
+    app()->instance(RoomControl::class, $fake);
+
+    return $fake;
+}
+
+function enforceRoom(User $teacher, array $students = []): Room
+{
+    $room = new Room([
+        'name' => 'Math 7', 'weekdays' => [3], 'start_time' => '08:00', 'end_time' => '09:00',
+        'starts_on' => '2026-11-01', 'ends_on' => '2027-03-31',
+    ]);
+    $room->owner_id = $teacher->id;
+    $room->livekit_name = 'room-'.uniqid();
+    $room->save();
+    $room->teachers()->attach($teacher->id, ['role' => 'teacher', 'added_on' => '2026-11-01']);
+    foreach ($students as $s) {
+        $room->students()->attach($s->id, ['role' => 'student', 'added_on' => '2026-11-01']);
+    }
+
+    return $room;
+}
+
+function openPresence(Room $room, User $u, string $joined, bool $observer = false): RoomPresence
+{
+    return RoomPresence::create(['room_id' => $room->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}",
+        'joined_at' => $joined, 'observer' => $observer]);
 }

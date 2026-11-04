@@ -1,11 +1,10 @@
 <?php
 
 use App\Models\User;
+use App\Services\LiveKit\ParticipantNotFound;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
-
-require_once __DIR__.'/EnforceRoomWindowsTest.php';
 
 it('lets a room teacher mute their student', function () {
     $fake = fakeControl();
@@ -61,4 +60,25 @@ it('forbids muting a teacher', function () {
     $room = enforceRoom($t);
 
     $this->actingAs($t)->postJson("/rooms/{$room->id}/participants/{$t->id}/mute")->assertForbidden();
+});
+
+it('returns 204 when the student is not connected', function () {
+    $fake = fakeControl();
+    $fake->muteError = new ParticipantNotFound('gone');
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = enforceRoom($t, [$s]);
+
+    $this->actingAs($t)->postJson("/rooms/{$room->id}/participants/{$s->id}/mute")->assertNoContent();
+});
+
+it('surfaces other LiveKit failures as 502', function () {
+    $fake = fakeControl();
+    $fake->muteError = new RuntimeException('boom');
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = enforceRoom($t, [$s]);
+
+    $this->actingAs($t)->postJson("/rooms/{$room->id}/participants/{$s->id}/mute")
+        ->assertStatus(502)->assertJsonPath('reason', 'livekit_error');
 });
