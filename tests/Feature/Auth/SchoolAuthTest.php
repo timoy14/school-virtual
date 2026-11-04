@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class SchoolAuthTest extends TestCase
@@ -139,5 +140,12 @@ class SchoolAuthTest extends TestCase
         $this->assertSame(Role::Principal, $user->role);
         $this->assertSame(UserStatus::Active, $user->status);
         $this->assertTrue(\Hash::check('secret-pass-1', $user->password));
+    }
+
+    public function test_passkey_login_is_not_available(): void
+    {
+        $this->assertFalse(Route::has('passkey.login'));
+        $this->postJson('/passkeys/login')->assertNotFound();
+        $this->getJson('/passkeys/login/options')->assertNotFound();
     }
 }
