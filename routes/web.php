@@ -3,6 +3,7 @@
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\RoomCancellationController;
 use App\Http\Controllers\RoomController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -57,6 +58,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('{room}/edit', [RoomController::class, 'edit'])->name('edit');
         Route::put('{room}', [RoomController::class, 'update'])->name('update');
         Route::delete('{room}', [RoomController::class, 'destroy'])->name('destroy');
+        Route::post('{room}/cancellations', [RoomCancellationController::class, 'store'])->name('cancellations.store');
+        Route::delete('{room}/cancellations/{date}', [RoomCancellationController::class, 'destroy'])->name('cancellations.destroy');
     });
 });
 

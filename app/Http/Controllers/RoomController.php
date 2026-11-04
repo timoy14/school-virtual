@@ -158,6 +158,9 @@ class RoomController extends Controller
                 Role::Teacher, Role::HeadTeacher,
             ) : [],
             'isPrincipal' => $viewer->isPrincipal(),
+            'cancellations' => $room ? $room->cancellations()
+                ->whereDate('date', '>=', now()->toDateString())->orderBy('date')->get()
+                ->map(fn ($c) => $c->date->toDateString())->values() : [],
             'capacity' => Room::CAPACITY,
             'today' => now()->toDateString(),
         ]);

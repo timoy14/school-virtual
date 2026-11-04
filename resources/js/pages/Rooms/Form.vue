@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -29,6 +29,7 @@ const props = defineProps<{
     owners: Person[];
     isPrincipal: boolean;
     capacity: number;
+    cancellations: string[];
     today: string;
 }>();
 
@@ -79,6 +80,23 @@ function submit() {
     } else {
         form.post('/rooms');
     }
+}
+
+const cancelForm = useForm({ date: '' });
+
+function cancelDate() {
+    if (!props.room) return;
+    cancelForm.post(`/rooms/${props.room.id}/cancellations`, {
+        preserveScroll: true,
+        onSuccess: () => cancelForm.reset(),
+    });
+}
+
+function undoCancel(date: string) {
+    if (!props.room) return;
+    router.delete(`/rooms/${props.room.id}/cancellations/${date}`, {
+        preserveScroll: true,
+    });
 }
 
 function itemErrors(prefix: string) {
@@ -214,5 +232,28 @@ function itemErrors(prefix: string) {
                 </Button>
             </div>
         </form>
+
+        <section v-if="room" class="space-y-3 border-t pt-4">
+            <h3 class="text-sm font-medium">Cancel a date</h3>
+            <form class="flex items-end gap-2" @submit.prevent="cancelDate">
+                <div class="grid gap-2">
+                    <Label for="cancel_date">Date</Label>
+                    <Input id="cancel_date" v-model="cancelForm.date" type="date" required />
+                </div>
+                <Button type="submit" variant="outline" :disabled="cancelForm.processing">
+                    Cancel this date
+                </Button>
+            </form>
+            <InputError :message="cancelForm.errors.date" />
+            <ul v-if="cancellations.length" class="space-y-1 text-sm">
+                <li v-for="d in cancellations" :key="d" class="flex items-center gap-2">
+                    {{ d }}
+                    <Button type="button" variant="ghost" size="sm" @click="undoCancel(d)">
+                        Undo
+                    </Button>
+                </li>
+            </ul>
+            <p v-else class="text-sm text-muted-foreground">No upcoming cancellations.</p>
+        </section>
     </div>
 </template>
