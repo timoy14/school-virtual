@@ -137,7 +137,10 @@ class AttendanceReport
     private function interval(RoomPresence $p, CarbonImmutable $now): array
     {
         $start = CarbonImmutable::instance($p->joined_at);
-        $end = $p->left_at ? CarbonImmutable::instance($p->left_at) : $now;
+        // A never-closed presence is capped at the end of the day it started.
+        $end = $p->left_at
+            ? CarbonImmutable::instance($p->left_at)
+            : $now->min($start->setTimezone(config('app.timezone'))->endOfDay());
 
         return [$start, $end->max($start)];
     }

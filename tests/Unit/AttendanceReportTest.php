@@ -142,3 +142,60 @@ it('sorts by date desc, room, name', function () {
 
     expect($dates)->toBe(collect($dates)->sortDesc()->values()->all());
 });
+
+it('caps a never-closed presence at the end of its day', function () {
+    ($this->presence)($this->T1, '2026-11-02 08:00', null);
+    $r = ($this->find)(($this->rows)($this->principal), $this->T1, '2026-11-02');
+
+    expect($r->minutesPresent)->toBeLessThanOrEqual(16 * 60)->and($r->minutesPresent)->toBeGreaterThan(0)
+        ->and($r->lastLeft)->toBe('23:59');
+});
+
+it('counts an open presence today up to now', function () {
+    ($this->presence)($this->T1, '2026-11-06 08:00', null);
+    $r = ($this->find)(($this->rows)($this->principal), $this->T1, '2026-11-06');
+
+    expect($r->minutesPresent)->toBe(240)->and($r->lastLeft)->toBe('12:00');
+});
+
+describe('visibility with two head teachers sharing a room', function () {
+    beforeEach(function () {
+        $this->htB = User::factory()->headTeacher()->create();
+        $this->T2->update(['head_teacher_id' => $this->htB->id]);
+        $this->room->teachers()->attach($this->T2->id, ['role' => 'teacher', 'added_on' => '2026-11-01']);
+        ($this->presence)($this->T1, '2026-11-04 08:00', '2026-11-04 09:00');
+        ($this->presence)($this->T2, '2026-11-04 08:00', '2026-11-04 09:00');
+        ($this->presence)($this->htB, '2026-11-04 08:00', '2026-11-04 09:00');
+    });
+
+    it('shows head teacher A only their own teachers and students', function () {
+        $ids = ($this->rows)($this->ht)->pluck('userId')->unique();
+
+        expect($ids->contains($this->T1->id))->toBeTrue()
+            ->and($ids->contains($this->S1->id))->toBeTrue()
+            ->and($ids->contains($this->T2->id))->toBeFalse()
+            ->and($ids->contains($this->htB->id))->toBeFalse()
+            ->and($ids->contains($this->S2->id))->toBeFalse();
+    });
+
+    it('shows teacher T1 own students but not T2 students in a shared room', function () {
+        $ids = ($this->rows)($this->T1)->pluck('userId')->unique();
+
+        expect($ids->contains($this->S1->id))->toBeTrue()
+            ->and($ids->contains($this->S2->id))->toBeFalse()
+            ->and($ids->contains($this->T2->id))->toBeFalse();
+    });
+
+    it('scopes head teacher rooms to rooms with their teachers', function () {
+        $other = Room::forceCreate([
+            'name' => 'Science', 'owner_id' => $this->T2->id, 'weekdays' => [1, 3, 5],
+            'start_time' => '08:00:00', 'end_time' => '09:00:00',
+            'starts_on' => '2026-11-02', 'ends_on' => '2026-11-30', 'livekit_name' => 'room-b',
+        ]);
+        $other->teachers()->attach($this->T2->id, ['role' => 'teacher', 'added_on' => '2026-11-01']);
+        $other->students()->attach($this->S2->id, ['role' => 'student', 'added_on' => '2026-11-01']);
+
+        expect(($this->rows)($this->ht)->where('roomId', $other->id))->toBeEmpty()
+            ->and(($this->rows)($this->htB)->where('roomId', $other->id))->not->toBeEmpty();
+    });
+});
