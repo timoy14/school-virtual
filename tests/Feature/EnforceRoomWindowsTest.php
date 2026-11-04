@@ -122,3 +122,17 @@ it('checks rosters once per room, not once per presence', function () {
 
     expect($roster)->toHaveCount(2);
 });
+
+it('closes every open session of a student after the window', function () {
+    $this->travelTo('2026-11-04 09:01:00');
+    fakeControl();
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = enforceRoom($t, [$s]);
+    $a = openPresence($room, $s, '2026-11-04 08:05:00');
+    $b = openPresence($room, $s, '2026-11-04 08:20:00');
+
+    $this->artisan('rooms:enforce-windows')->assertSuccessful();
+
+    expect($a->fresh()->left_at->format('H:i'))->toBe('09:00')->and($b->fresh()->left_at->format('H:i'))->toBe('09:00');
+});

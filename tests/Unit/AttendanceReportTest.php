@@ -199,3 +199,14 @@ describe('visibility with two head teachers sharing a room', function () {
             ->and(($this->rows)($this->htB)->where('roomId', $other->id))->not->toBeEmpty();
     });
 });
+
+it('does not double count overlapping presences from two sessions (sids) of one student', function () {
+    RoomPresence::create(['room_id' => $this->room->id, 'user_id' => $this->S1->id, 'livekit_identity' => "u{$this->S1->id}",
+        'livekit_sid' => 'PA_tab1', 'joined_at' => CarbonImmutable::parse('2026-11-04 08:00', config('app.timezone')),
+        'left_at' => CarbonImmutable::parse('2026-11-04 08:30', config('app.timezone'))]);
+    RoomPresence::create(['room_id' => $this->room->id, 'user_id' => $this->S1->id, 'livekit_identity' => "u{$this->S1->id}",
+        'livekit_sid' => 'PA_tab2', 'joined_at' => CarbonImmutable::parse('2026-11-04 08:10', config('app.timezone')),
+        'left_at' => CarbonImmutable::parse('2026-11-04 08:40', config('app.timezone'))]);
+
+    expect(($this->find)(($this->rows)($this->principal), $this->S1, '2026-11-04')->minutesPresent)->toBe(40);
+});

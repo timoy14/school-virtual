@@ -229,3 +229,15 @@ it('returns 503 not_configured instead of a 500 when the secret is too short', f
 
     $this->actingAs($t)->postJson("/rooms/{$room->id}/join")->assertStatus(503)->assertJson(['reason' => 'not_configured']);
 });
+
+it('counts a user with two open sessions once toward capacity', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = joinRoom($t, [$s]);
+    present($room, $t);
+    present($room, $t);
+    User::factory()->student()->count(9)->create()->each(fn ($u) => present($room, $u));
+
+    $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertOk();
+});

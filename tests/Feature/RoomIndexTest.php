@@ -76,7 +76,7 @@ it('lets teachers and principal enter when closed and sets can_edit', function (
         ->has('rooms', 1)->where('rooms.0.can_enter', true)->where('rooms.0.can_edit', true));
 });
 
-it('lists occupants with open presences, excluding observers and left users', function () {
+it('lists occupants once each with open presences, excluding observers and left users', function () {
     $this->travelTo('2026-11-04 08:30:00');
     $t = User::factory()->teacher()->create(['first_name' => 'Tina', 'last_name' => 'Teach']);
     $s = User::factory()->student()->create(['first_name' => 'Sam', 'last_name' => 'Student']);
@@ -86,7 +86,8 @@ it('lists occupants with open presences, excluding observers and left users', fu
     $mk = fn ($u, $extra = []) => RoomPresence::create(array_merge([
         'room_id' => $room->id, 'user_id' => $u->id, 'livekit_identity' => 'u'.$u->id, 'joined_at' => now(),
     ], $extra));
-    $mk($s);
+    $mk($s, ['livekit_sid' => 'PA_tab1']);
+    $mk($s, ['livekit_sid' => 'PA_tab2']);
     $mk($gone, ['left_at' => now()]);
     $mk($p, ['observer' => true]);
 

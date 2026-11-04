@@ -18,6 +18,7 @@ class SdkWebhookVerifier implements WebhookVerifier
             'event' => $event->getEvent(),
             'room' => $event->getRoom()?->getName() ?: null,
             'identity' => $participant?->getIdentity() ?: null,
+            'sid' => $participant?->getSid() ?: null,
             'metadata' => $participant?->getMetadata() ?: null,
             'created_at' => (int) $event->getCreatedAt(),
         ];

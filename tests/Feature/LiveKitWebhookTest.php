@@ -23,7 +23,7 @@ function fakeVerifier(?array $event): void
                 throw new RuntimeException('bad signature');
             }
 
-            return $this->event + ['id' => '', 'event' => '', 'room' => null, 'identity' => null, 'metadata' => null, 'created_at' => 0];
+            return $this->event + ['id' => '', 'event' => '', 'room' => null, 'identity' => null, 'sid' => null, 'metadata' => null, 'created_at' => 0];
         }
     });
 }
@@ -236,4 +236,60 @@ it('creates a new open row when a user leaves at 08:10 and rejoins at 08:20', fu
     fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => $t->addMinutes(20)->getTimestamp()]);
     hook();
     expect(RoomPresence::count())->toBe(2)->and(RoomPresence::open()->count())->toBe(1);
+});
+
+it('keeps the new session open when left(old sid) and joined(new sid) land in the same second', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    fakeVerifier($base + ['event' => 'participant_joined', 'sid' => 'PA_old', 'created_at' => 1793000000]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_left', 'sid' => 'PA_old', 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+    fakeVerifier($base + ['event' => 'participant_joined', 'sid' => 'PA_new', 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+
+    expect(RoomPresence::open()->pluck('livekit_sid')->all())->toBe(['PA_new'])
+        ->and(RoomPresence::where('livekit_sid', 'PA_old')->sole()->left_at->getTimestamp())->toBe(1793000600);
+});
+
+it('keeps the new session open when joined(new sid) arrives before left(old sid)', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    fakeVerifier($base + ['event' => 'participant_joined', 'sid' => 'PA_old', 'created_at' => 1793000000]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_joined', 'sid' => 'PA_new', 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+    fakeVerifier($base + ['event' => 'participant_left', 'sid' => 'PA_old', 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+
+    expect(RoomPresence::open()->pluck('livekit_sid')->all())->toBe(['PA_new'])
+        ->and(RoomPresence::count())->toBe(2);
+});
+
+it('is idempotent per sid and ignores a delayed join after its own leave', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}", 'sid' => 'PA_1'];
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook();
+    hook();
+    expect(RoomPresence::count())->toBe(1);
+
+    $other = hookRoom();
+    $b = ['room' => $other->livekit_name, 'identity' => "u{$u->id}", 'sid' => 'PA_2'];
+    fakeVerifier($b + ['event' => 'participant_left', 'created_at' => 1793000600]);
+    hook();
+    fakeVerifier($b + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook();
+    expect(RoomPresence::where('room_id', $other->id)->count())->toBe(0);
+});
+
+it('stores the sid on the presence', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'sid' => 'PA_x', 'created_at' => 1793000000]);
+    hook();
+    expect(RoomPresence::sole()->livekit_sid)->toBe('PA_x');
 });

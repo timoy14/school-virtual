@@ -13,11 +13,12 @@ use Illuminate\Support\Carbon;
  * @property int $room_id
  * @property int $user_id
  * @property string $livekit_identity
+ * @property string|null $livekit_sid
  * @property Carbon $joined_at
  * @property Carbon|null $left_at
  * @property bool $observer
  */
-#[Fillable(['room_id', 'user_id', 'livekit_identity', 'joined_at', 'left_at', 'observer'])]
+#[Fillable(['room_id', 'user_id', 'livekit_identity', 'livekit_sid', 'joined_at', 'left_at', 'observer'])]
 class RoomPresence extends Model
 {
     protected function casts(): array

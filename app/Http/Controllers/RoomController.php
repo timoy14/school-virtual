@@ -44,7 +44,7 @@ class RoomController extends Controller
                 'closes_at' => $window ? $window['end']->toIso8601String() : null,
                 'can_enter' => $user->teaches() || $user->isPrincipal() || $window !== null,
                 'can_edit' => $user->isPrincipal() || $room->owner_id === $user->id,
-                'occupants' => $room->presences
+                'occupants' => $room->presences->unique('user_id')
                     ->map(fn ($p) => $p->user->full_name)->values()->all(),
             ];
         })->values();
