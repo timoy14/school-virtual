@@ -11,16 +11,14 @@ use Illuminate\Database\Seeder;
 /**
  * Demo data for trying the app locally. Run explicitly:
  *   php artisan db:seed --class=DemoSeeder
- * Not called from DatabaseSeeder; refuses to run in production. All passwords: "password".
+ * Not called from DatabaseSeeder; throws in production. All passwords: "password".
  */
 class DemoSeeder extends Seeder
 {
     public function run(): void
     {
         if (app()->isProduction()) {
-            $this->command?->error('DemoSeeder must not run in production.');
-
-            return;
+            throw new \RuntimeException('DemoSeeder must not run in production.');
         }
 
         $principal = $this->staff('principal@demo.test', 'Pat', 'Principal', Role::Principal);

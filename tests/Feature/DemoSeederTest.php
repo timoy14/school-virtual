@@ -36,3 +36,10 @@ it('seeds demo data with rooms open now', function () {
     $science = Room::where('name', 'Science 7-B')->first();
     expect((new RoomSchedule($science))->currentWindow(CarbonImmutable::now()))->not->toBeNull();
 });
+
+it('refuses to run in production', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    expect(fn () => $this->seed(DemoSeeder::class))->toThrow(RuntimeException::class);
+    expect(User::count())->toBe(0);
+});
