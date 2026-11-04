@@ -97,11 +97,9 @@ class RoomSchedule
     /** @return array<string, true> */
     private function cancelledDates(): array
     {
-        $dates = $this->room->relationLoaded('cancellations')
+        return $this->cancelled ??= ($this->room->relationLoaded('cancellations')
             ? $this->room->cancellations->pluck('date')
-            : $this->room->cancellations()->pluck('date');
-
-        return $this->cancelled ??= $dates
+            : $this->room->cancellations()->pluck('date'))
             ->mapWithKeys(fn ($d) => [substr((string) $d, 0, 10) => true])->all();
     }
 }
