@@ -3,6 +3,7 @@
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\RoomController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,16 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('{student}/reset-password', [StudentController::class, 'resetPassword'])->name('reset-password');
         Route::post('{student}/deactivate', [StudentController::class, 'deactivate'])->name('deactivate');
         Route::post('{student}/activate', [StudentController::class, 'activate'])->name('activate');
+    });
+
+    Route::middleware('role:principal,head_teacher,teacher')->prefix('rooms')->name('rooms.')->group(function () {
+        // Placeholder; Task 10 replaces it with the real index.
+        Route::inertia('/', 'Rooms/Index')->name('index');
+        Route::get('create', [RoomController::class, 'create'])->name('create');
+        Route::post('/', [RoomController::class, 'store'])->name('store');
+        Route::get('{room}/edit', [RoomController::class, 'edit'])->name('edit');
+        Route::put('{room}', [RoomController::class, 'update'])->name('update');
+        Route::delete('{room}', [RoomController::class, 'destroy'])->name('destroy');
     });
 });
 

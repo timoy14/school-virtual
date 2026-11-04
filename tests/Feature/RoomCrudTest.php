@@ -1,0 +1,152 @@
+<?php
+
+use App\Models\Room;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+function roomPayload(array $over = []): array
+{
+    return array_merge([
+        'name' => 'Math 7',
+        'weekdays' => [3, 1, 3],
+        'start_time' => '09:00',
+        'end_time' => '10:00',
+        'starts_on' => '2026-11-02',
+        'ends_on' => '2027-03-31',
+        'co_teacher_ids' => [],
+        'student_ids' => [],
+    ], $over);
+}
+
+function studentsOf(User $teacher, int $n): array
+{
+    return User::factory()->student()->count($n)->create()
+        ->each(fn ($s) => $s->teachers()->attach($teacher))->pluck('id')->all();
+}
+
+it('lets a teacher create a room with 10 own students', function () {
+    $t = User::factory()->teacher()->create();
+    $ids = studentsOf($t, 10);
+
+    $this->actingAs($t)->post('/rooms', roomPayload(['student_ids' => $ids]))->assertRedirect('/rooms');
+
+    $room = Room::firstOrFail();
+    expect($room->owner_id)->toBe($t->id)
+        ->and($room->weekdays)->toBe([1, 3])
+        ->and($room->livekit_name)->toMatch('/^room-'.$room->id.'-[a-z0-9]{8}$/')
+        ->and($room->teachers->pluck('id')->all())->toBe([$t->id])
+        ->and($room->students)->toHaveCount(10);
+});
+
+it('rejects an 11th student with the capacity message', function () {
+    $t = User::factory()->teacher()->create();
+    $ids = studentsOf($t, 11);
+
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['student_ids' => $ids]))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['student_ids' => 'A room can hold at most 11 people including teachers.']);
+    expect(Room::count())->toBe(0);
+});
+
+it('rejects a student of another teacher', function () {
+    $t = User::factory()->teacher()->create();
+    $other = User::factory()->teacher()->create();
+    $foreign = studentsOf($other, 1);
+
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['student_ids' => $foreign]))->assertStatus(422);
+});
+
+it('rejects inactive students and invalid schedules', function () {
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->deactivated()->create();
+    $s->teachers()->attach($t);
+
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['student_ids' => [$s->id]]))->assertStatus(422);
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['end_time' => '08:00']))->assertJsonValidationErrors('end_time');
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['ends_on' => '2026-01-01']))->assertJsonValidationErrors('ends_on');
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['weekdays' => []]))->assertJsonValidationErrors('weekdays');
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['weekdays' => [8]]))->assertJsonValidationErrors('weekdays.0');
+});
+
+it('counts co-teachers toward capacity', function () {
+    $h = User::factory()->headTeacher()->create();
+    $c = User::factory()->teacher()->create(['head_teacher_id' => $h->id]);
+    $ids = studentsOf($h, 10);
+
+    $this->actingAs($h)->postJson('/rooms', roomPayload(['co_teacher_ids' => [$c->id], 'student_ids' => $ids]))
+        ->assertStatus(422)->assertJsonValidationErrors('student_ids');
+    $this->actingAs($h)->postJson('/rooms', roomPayload(['co_teacher_ids' => [$c->id], 'student_ids' => array_slice($ids, 0, 9)]))
+        ->assertRedirect('/rooms');
+});
+
+it('forbids a non-owner teacher from editing, allows owner and principal', function () {
+    $t = User::factory()->teacher()->create();
+    $other = User::factory()->teacher()->create();
+    $p = User::factory()->principal()->create();
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+
+    $this->actingAs($other)->get("/rooms/{$room->id}/edit")->assertForbidden();
+    $this->actingAs($other)->put("/rooms/{$room->id}", roomPayload())->assertForbidden();
+    $this->actingAs($t)->get("/rooms/{$room->id}/edit")->assertOk();
+    $this->actingAs($p)->put("/rooms/{$room->id}", roomPayload(['name' => 'Renamed']))->assertRedirect('/rooms');
+    expect($room->fresh()->name)->toBe('Renamed')->and($room->fresh()->livekit_name)->toBe($room->livekit_name);
+});
+
+it('stores today as added_on for students added later and keeps earlier dates', function () {
+    $t = User::factory()->teacher()->create();
+    [$a, $b] = studentsOf($t, 2);
+    $this->actingAs($t)->post('/rooms', roomPayload(['student_ids' => [$a]]));
+    $room = Room::firstOrFail();
+    $this->travelTo(now()->addDays(5));
+
+    $this->actingAs($t)->put("/rooms/{$room->id}", roomPayload(['student_ids' => [$a, $b]]))->assertRedirect('/rooms');
+
+    $students = $room->fresh()->students->keyBy('id');
+    expect($students[$b]->pivot->added_on)->toBe(now()->toDateString())
+        ->and($students[$a]->pivot->added_on)->not->toBe(now()->toDateString());
+});
+
+it('requires the principal to pick an active teaching owner', function () {
+    $p = User::factory()->principal()->create();
+    $t = User::factory()->teacher()->create();
+    $s = studentsOf($t, 1);
+
+    $this->actingAs($p)->postJson('/rooms', roomPayload())->assertJsonValidationErrors('owner_id');
+    $this->actingAs($p)->postJson('/rooms', roomPayload(['owner_id' => $p->id]))->assertJsonValidationErrors('owner_id');
+    $this->actingAs($p)->post('/rooms', roomPayload(['owner_id' => $t->id, 'student_ids' => $s]))->assertRedirect('/rooms');
+
+    $room = Room::firstOrFail();
+    expect($room->owner_id)->toBe($t->id)->and($room->teachers->pluck('id')->all())->toBe([$t->id]);
+});
+
+it('rejects principal students not linked to the owner or co-teachers', function () {
+    $p = User::factory()->principal()->create();
+    $t = User::factory()->teacher()->create();
+    $other = User::factory()->teacher()->create();
+    $foreign = studentsOf($other, 1);
+
+    $this->actingAs($p)->postJson('/rooms', roomPayload(['owner_id' => $t->id, 'student_ids' => $foreign]))->assertStatus(422);
+    $this->actingAs($p)->post('/rooms', roomPayload(['owner_id' => $t->id, 'co_teacher_ids' => [$other->id], 'student_ids' => $foreign]))->assertRedirect('/rooms');
+});
+
+it('lets only the owner or principal delete', function () {
+    $t = User::factory()->teacher()->create();
+    $other = User::factory()->teacher()->create();
+    $p = User::factory()->principal()->create();
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    [$r1, $r2] = Room::all();
+
+    $this->actingAs($other)->delete("/rooms/{$r1->id}")->assertForbidden();
+    $this->actingAs($t)->delete("/rooms/{$r1->id}")->assertRedirect('/rooms');
+    $this->actingAs($p)->delete("/rooms/{$r2->id}")->assertRedirect('/rooms');
+    expect(Room::count())->toBe(0);
+});
+
+it('does not let students create rooms', function () {
+    $s = User::factory()->student()->create();
+    $this->actingAs($s)->post('/rooms', roomPayload())->assertForbidden();
+});
