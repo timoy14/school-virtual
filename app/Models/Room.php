@@ -56,9 +56,13 @@ class Room extends Model
         return $this->hasMany(RoomCancellation::class);
     }
 
-    /** Task 10 implements this once room_presences exists. */
+    public function presences(): HasMany
+    {
+        return $this->hasMany(RoomPresence::class);
+    }
+
     public function hasAttendance(): bool
     {
-        return false;
+        return $this->presences()->exists();
     }
 }

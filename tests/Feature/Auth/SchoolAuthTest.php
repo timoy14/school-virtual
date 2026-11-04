@@ -119,7 +119,7 @@ class SchoolAuthTest extends TestCase
 
     public function test_active_user_reaches_dashboard_and_pending_user_is_redirected_from_pending_page_when_active(): void
     {
-        $this->actingAs(User::factory()->create())->get('/dashboard')->assertOk();
+        $this->actingAs(User::factory()->create())->get('/rooms')->assertOk();
         $this->actingAs(User::factory()->create())->get('/pending')->assertRedirect(route('dashboard'));
     }
 

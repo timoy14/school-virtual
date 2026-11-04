@@ -30,7 +30,8 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::redirect('dashboard', '/rooms')->name('dashboard');
+    Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
 
     Route::middleware('role:principal')->prefix('admin/staff')->name('admin.staff.')->group(function () {
         Route::get('/', [StaffController::class, 'index'])->name('index');
@@ -51,8 +52,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::middleware('role:principal,head_teacher,teacher')->prefix('rooms')->name('rooms.')->group(function () {
-        // Placeholder; Task 10 replaces it with the real index.
-        Route::inertia('/', 'Rooms/Index')->name('index');
         Route::get('create', [RoomController::class, 'create'])->name('create');
         Route::post('/', [RoomController::class, 'store'])->name('store');
         Route::get('{room}/edit', [RoomController::class, 'edit'])->name('edit');

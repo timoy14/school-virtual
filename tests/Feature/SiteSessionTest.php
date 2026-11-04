@@ -43,7 +43,7 @@ test('middleware updates last_seen_at at most once a minute', function () {
 });
 
 test('middleware tolerates missing site session id', function () {
-    $this->actingAs(User::factory()->create())->get('/dashboard')->assertSuccessful();
+    $this->actingAs(User::factory()->create())->get('/rooms')->assertSuccessful();
     expect(SiteSession::count())->toBe(0);
 });
 

@@ -21,11 +21,7 @@ import type { NavItem } from '@/types';
 const page = usePage();
 
 const mainNavItems = computed<NavItem[]>(() => [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
+    { title: 'Rooms', href: '/rooms', icon: LayoutGrid },
     ...(page.props.auth.user?.role === 'principal'
         ? [{ title: 'Staff', href: '/admin/staff', icon: Users }]
         : []),

@@ -8,6 +8,9 @@ use App\Http\Requests\RoomRequest;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Hierarchy;
+use App\Services\RoomSchedule;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +21,49 @@ use Inertia\Response;
 class RoomController extends Controller
 {
     public function __construct(private Hierarchy $hierarchy) {}
+
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $now = CarbonImmutable::now(config('app.timezone'));
+
+        $query = Room::query()->with('presences.user')->orderBy('name');
+        if (! $user->isPrincipal()) {
+            $query->whereHas($user->teaches() ? 'teachers' : 'students', fn ($q) => $q->where('users.id', $user->id));
+        }
+
+        $rooms = $query->get()->map(function (Room $room) use ($user, $now) {
+            $schedule = new RoomSchedule($room);
+            $window = $schedule->currentWindow($now);
+
+            return [
+                'id' => $room->id,
+                'name' => $room->name,
+                'schedule_label' => $this->scheduleLabel($room),
+                'is_open' => $window !== null,
+                'opens_at' => $window ? null : $schedule->nextOpening($now)?->toIso8601String(),
+                'closes_at' => $window ? $window['end']->toIso8601String() : null,
+                'can_enter' => $user->teaches() || $user->isPrincipal() || $window !== null,
+                'can_edit' => $user->isPrincipal() || $room->owner_id === $user->id,
+                'occupants' => $room->presences
+                    ->filter(fn ($p) => $p->left_at === null && ! $p->observer)
+                    ->map(fn ($p) => $p->user->full_name)->values()->all(),
+            ];
+        })->values();
+
+        return Inertia::render('Rooms/Index', [
+            'rooms' => $rooms,
+            'canCreate' => $user->teaches() || $user->isPrincipal(),
+        ]);
+    }
+
+    private function scheduleLabel(Room $room): string
+    {
+        $days = collect($room->weekdays)->map(fn ($d) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][$d])->implode(', ');
+        $fmt = fn (string $t) => Carbon::createFromFormat('H:i:s', strlen($t) === 5 ? $t.':00' : $t)->format('g:i A');
+
+        return $days.' '.$fmt($room->start_time).' – '.$fmt($room->end_time);
+    }
 
     public function create(Request $request): Response
     {
