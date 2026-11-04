@@ -54,7 +54,7 @@ class StudentRequest extends FormRequest
                 'integer',
                 Rule::in($assignable),
                 Rule::exists('users', 'id')
-                    ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                    ->whereIn('role', Role::teachingValues())
                     ->where('status', UserStatus::Active->value),
             ],
         ];

@@ -19,6 +19,15 @@ enum Role: string
         return $this === self::Teacher || $this === self::HeadTeacher;
     }
 
+    /** @return array<int, string> role values that can teach (teacher, head teacher) */
+    public static function teachingValues(): array
+    {
+        return array_map(
+            fn (self $r) => $r->value,
+            array_values(array_filter(self::cases(), fn (self $r) => $r->teaches())),
+        );
+    }
+
     public function label(): string
     {
         return match ($this) {

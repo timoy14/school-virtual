@@ -40,7 +40,7 @@ class RoomRequest extends FormRequest
         $owner = $this->resolveOwner();
 
         $activeTeacher = Rule::exists('users', 'id')
-            ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+            ->whereIn('role', Role::teachingValues())
             ->where('status', UserStatus::Active->value);
 
         $rosterIds = $room ? $room->students()->pluck('users.id')->all() : [];
@@ -68,7 +68,7 @@ class RoomRequest extends FormRequest
                 'distinct',
                 Rule::in(array_merge($hierarchy->assignableTeacherIds($viewer)->all(), $rosterTeacherIds)),
                 Rule::exists('users', 'id')
-                    ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                    ->whereIn('role', Role::teachingValues())
                     ->where(fn ($q) => $q->where('status', UserStatus::Active->value)->orWhereIn('id', $rosterTeacherIds)),
                 Rule::notIn([$owner?->id]),
             ],

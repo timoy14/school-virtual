@@ -162,7 +162,7 @@ class RoomController extends Controller
         $people = fn ($ids, Role ...$roles) => User::query()
             ->whereIn('id', $ids)
             ->whereIn('role', array_map(fn (Role $r) => $r->value, $roles))
-            ->where('status', UserStatus::Active->value)
+            ->active()
             ->orderBy('last_name')->orderBy('first_name')
             ->get()
             ->map(fn (User $u) => ['id' => $u->id, 'full_name' => $u->full_name]);
@@ -193,7 +193,7 @@ class RoomController extends Controller
                 ->map(fn ($t) => ['id' => $t->id, 'full_name' => $t->full_name])->values() : [],
             'students' => $students,
             'owners' => $viewer->isPrincipal() ? $people(
-                User::query()->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])->pluck('id'),
+                User::query()->whereIn('role', Role::teachingValues())->pluck('id'),
                 Role::Teacher, Role::HeadTeacher,
             )->when($room && $room->owner->status !== UserStatus::Active, fn ($c) => $c->prepend(
                 ['id' => $room->owner->id, 'full_name' => $room->owner->full_name],

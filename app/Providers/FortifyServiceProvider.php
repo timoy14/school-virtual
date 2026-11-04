@@ -87,7 +87,7 @@ class FortifyServiceProvider extends ServiceProvider
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
             'teachers' => User::active()
-                ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                ->whereIn('role', Role::teachingValues())
                 ->orderBy('first_name')->orderBy('last_name')
                 ->get(['id', 'first_name', 'last_name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'full_name' => $u->full_name])

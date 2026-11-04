@@ -93,7 +93,7 @@ class Hierarchy
     public function assignableTeacherIds(User $viewer): Collection
     {
         if ($viewer->isPrincipal()) {
-            return $this->ids(User::query()->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value]));
+            return $this->ids(User::query()->whereIn('role', Role::teachingValues()));
         }
 
         if ($viewer->isHeadTeacher()) {

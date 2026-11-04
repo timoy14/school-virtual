@@ -42,7 +42,7 @@ class StudentController extends Controller
 
         $teachers = User::query()
             ->whereIn('id', $this->hierarchy->assignableTeacherIds($viewer))
-            ->where('status', UserStatus::Active->value)
+            ->active()
             ->orderBy('last_name')->orderBy('first_name')
             ->get()
             ->map(fn (User $u) => ['id' => $u->id, 'full_name' => $u->full_name]);
@@ -111,7 +111,7 @@ class StudentController extends Controller
                 'integer',
                 Rule::in($this->hierarchy->assignableTeacherIds($viewer)->all()),
                 Rule::exists('users', 'id')
-                    ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                    ->whereIn('role', Role::teachingValues())
                     ->where('status', UserStatus::Active->value),
             ],
         ]);

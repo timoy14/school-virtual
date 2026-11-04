@@ -34,7 +34,7 @@ class StaffRequest extends FormRequest
             'last_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff?->id)],
             'password' => [$staff ? 'nullable' : 'required', 'string', Password::defaults()],
-            'role' => ['required', Rule::in([Role::Teacher->value, Role::HeadTeacher->value])],
+            'role' => ['required', Rule::in(Role::teachingValues())],
             'head_teacher_id' => [
                 'nullable',
                 'integer',

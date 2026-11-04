@@ -17,7 +17,7 @@ class StaffController extends Controller
     public function index(Request $request): Response
     {
         $staff = User::query()
-            ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+            ->whereIn('role', Role::teachingValues())
             ->with('headTeacher:id,first_name,last_name')
             ->orderBy('last_name')->orderBy('first_name')
             ->get()
@@ -103,6 +103,6 @@ class StaffController extends Controller
 
     private function ensureManageable(User $user): void
     {
-        abort_unless($user->role === Role::Teacher || $user->role === Role::HeadTeacher, 404);
+        abort_unless($user->teaches(), 404);
     }
 }

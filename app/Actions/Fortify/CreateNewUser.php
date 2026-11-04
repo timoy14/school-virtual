@@ -32,7 +32,7 @@ class CreateNewUser implements CreatesNewUsers
                 'required',
                 'integer',
                 Rule::exists(User::class, 'id')
-                    ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                    ->whereIn('role', Role::teachingValues())
                     ->where('status', UserStatus::Active->value),
             ],
             'password' => $this->passwordRules(),
