@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\LiveKit\RoomControl;
+use App\Services\LiveKit\SdkRoomControl;
 use App\Services\LiveKit\SdkWebhookVerifier;
 use App\Services\LiveKit\TokenFactory;
 use App\Services\LiveKit\WebhookVerifier;
@@ -19,6 +21,12 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(TokenFactory::class, fn () => new TokenFactory(
+            (string) config('livekit.api_key'),
+            (string) config('livekit.api_secret'),
+        ));
+
+        $this->app->bind(RoomControl::class, fn () => new SdkRoomControl(
+            (string) config('livekit.url'),
             (string) config('livekit.api_key'),
             (string) config('livekit.api_secret'),
         ));

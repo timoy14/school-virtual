@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('sessions:close-stale')->everyFiveMinutes();
+Schedule::command('rooms:enforce-windows')->everyMinute()->withoutOverlapping();
