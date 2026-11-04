@@ -14,6 +14,19 @@ export type ChatMessage = {
 export type RaisedHand = { user_id: number; name: string; raised_at: string };
 
 const HEARTBEAT_MS = 60_000;
+const RETRY_MS = 10_000;
+
+function handError(status: number): string {
+    if (status === 429) {
+        return 'Too many hand changes. Wait a moment.';
+    }
+
+    if (status === 409) {
+        return 'Busy — try that again.';
+    }
+
+    return "Couldn't update the raised hand.";
+}
 
 /**
  * Chat + raised hands for a room over the private `room.{id}` channel.
@@ -24,9 +37,11 @@ export function useRoomChat(roomId: number) {
     const hands = ref<RaisedHand[]>([]);
     const chatError = ref<string | null>(null);
     const sending = ref(false);
+    const offline = ref(false);
 
     const channelName = `room.${roomId}`;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let started = false;
 
     async function loadHands(): Promise<void> {
@@ -64,9 +79,29 @@ export function useRoomChat(roomId: number) {
 
         started = true;
 
+        subscribe();
+        void loadMessages();
+        void loadHands();
+        heartbeat = setInterval(() => void loadHands(), HEARTBEAT_MS);
+    }
+
+    /** Subscribe to the room channel; on an auth/subscription error, show offline and retry. */
+    function subscribe(): void {
+        clearTimeout(retry);
+
         try {
             echo()
                 .private(channelName)
+                .subscribed(() => {
+                    offline.value = false;
+                    // Catch up on anything sent while we were offline.
+                    void loadMessages();
+                })
+                .error(() => {
+                    offline.value = true;
+                    echo().leave(channelName);
+                    retry = setTimeout(() => started && subscribe(), RETRY_MS);
+                })
                 .listen('.chat.sent', (m: ChatMessage) => addMessage(m))
                 .listen('.chat.deleted', (e: { id: number }) => {
                     messages.value = messages.value.filter(
@@ -77,12 +112,10 @@ export function useRoomChat(roomId: number) {
                     hands.value = e.hands ?? [];
                 });
         } catch {
-            // Realtime unavailable: the heartbeat poll still keeps hands fresh.
+            // Echo unusable: the heartbeat poll still keeps hands fresh.
+            offline.value = true;
+            retry = setTimeout(() => started && subscribe(), RETRY_MS);
         }
-
-        void loadMessages();
-        void loadHands();
-        heartbeat = setInterval(() => void loadHands(), HEARTBEAT_MS);
     }
 
     function stop(): void {
@@ -92,6 +125,7 @@ export function useRoomChat(roomId: number) {
 
         started = false;
         clearInterval(heartbeat);
+        clearTimeout(retry);
 
         try {
             echo().leave(channelName);
@@ -151,6 +185,9 @@ export function useRoomChat(roomId: number) {
 
         if (res.ok && Array.isArray(res.data)) {
             hands.value = res.data;
+            chatError.value = null;
+        } else {
+            chatError.value = handError(res.status);
         }
     }
 
@@ -162,6 +199,9 @@ export function useRoomChat(roomId: number) {
 
         if (res.ok && Array.isArray(res.data)) {
             hands.value = res.data;
+            chatError.value = null;
+        } else {
+            chatError.value = handError(res.status);
         }
     }
 
@@ -172,6 +212,7 @@ export function useRoomChat(roomId: number) {
         hands,
         chatError,
         sending,
+        offline,
         start,
         stop,
         send,

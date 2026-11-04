@@ -301,6 +301,7 @@ async function sendMessage(
                 :hands="chat.hands.value"
                 :can-moderate="canModerate"
                 :error="chat.chatError.value"
+                :offline="chat.offline.value"
                 :sending="chat.sending.value"
                 @send="sendMessage"
                 @delete="chat.remove"

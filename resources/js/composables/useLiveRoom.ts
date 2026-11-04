@@ -113,6 +113,8 @@ export function useLiveRoom(roomId: number) {
 
     let room: Room | null = null;
     let leaving = false;
+    // Bumped by leave()/dispose so an in-flight connect() knows it has been abandoned.
+    let generation = 0;
     let micBeforeDeafen = false;
     const remoteDeafened = new Map<string, boolean>();
     const audioElements = new Map<string, HTMLMediaElement[]>();
@@ -172,6 +174,10 @@ export function useLiveRoom(roomId: number) {
                 (pub.track as RemoteAudioTrack | undefined)?.setVolume(volume),
             );
         });
+        // iOS ignores element volume, so mute the elements as well.
+        audioElements.forEach((els) =>
+            els.forEach((el) => (el.muted = volume === 0)),
+        );
     }
 
     function attachAudio(track: RemoteTrack): void {
@@ -189,6 +195,7 @@ export function useLiveRoom(roomId: number) {
 
         if (localState.deafened) {
             (track as RemoteAudioTrack).setVolume(0);
+            el.muted = true;
         }
     }
 
@@ -330,6 +337,23 @@ export function useLiveRoom(roomId: number) {
         mediaError.value = errors.length ? errors.join(' ') : null;
     }
 
+    /** True (after tearing the room down) when leave()/dispose ran while connect() was awaiting. */
+    async function abandoned(gen: number, r: Room): Promise<boolean> {
+        if (gen === generation) {
+            return false;
+        }
+
+        await r.disconnect();
+
+        if (room === r) {
+            room = null;
+        }
+
+        removeAllAudio();
+
+        return true;
+    }
+
     async function connect(): Promise<void> {
         if (status.value === 'connecting' || status.value === 'connected') {
             return;
@@ -339,11 +363,16 @@ export function useLiveRoom(roomId: number) {
         joinError.value = null;
         endReason.value = null;
         leaving = false;
+        const gen = ++generation;
 
         const res = await requestJson<JoinPayload & { reason?: string }>(
             'POST',
             `/rooms/${roomId}/join`,
         );
+
+        if (gen !== generation) {
+            return;
+        }
 
         if (!res.ok || !res.data?.token) {
             const reason = res.data?.reason as JoinError | undefined;
@@ -365,10 +394,22 @@ export function useLiveRoom(roomId: number) {
             await r.connect(res.data.url, res.data.token);
         } catch {
             r.removeAllListeners();
-            room = null;
+
+            if (room === r) {
+                room = null;
+            }
+
+            if (gen !== generation) {
+                return;
+            }
+
             joinError.value = 'connect_failed';
             status.value = 'idle';
 
+            return;
+        }
+
+        if (await abandoned(gen, r)) {
             return;
         }
 
@@ -380,10 +421,18 @@ export function useLiveRoom(roomId: number) {
             // AudioPlaybackStatusChanged will flag it.
         }
 
+        if (await abandoned(gen, r)) {
+            return;
+        }
+
         audioBlocked.value = !r.canPlaybackAudio;
 
         if (!observer.value) {
             await enableLocalMedia(r);
+
+            if (await abandoned(gen, r)) {
+                return;
+            }
         }
 
         sync();
@@ -495,17 +544,20 @@ export function useLiveRoom(roomId: number) {
 
     async function leave(): Promise<void> {
         leaving = true;
+        generation++;
 
         if (room) {
             await room.disconnect();
-        } else {
-            status.value = 'disconnected';
-            endReason.value = 'left';
         }
+
+        // A room still mid-connect may never emit Disconnected; settle the state ourselves.
+        status.value = 'disconnected';
+        endReason.value ??= 'left';
     }
 
     onScopeDispose(() => {
         leaving = true;
+        generation++;
         void room?.disconnect();
         removeAllAudio();
     });

@@ -8,6 +8,7 @@ const props = defineProps<{
     hands: RaisedHand[];
     canModerate: boolean;
     error: string | null;
+    offline?: boolean;
     sending: boolean;
 }>();
 
@@ -111,6 +112,9 @@ function time(iso: string): string {
         </div>
 
         <form class="border-t border-zinc-800 p-3" @submit.prevent="submit">
+            <p v-if="offline" class="mb-2 text-xs text-amber-400" role="status">
+                Chat is offline — reconnecting…
+            </p>
             <p v-if="error" class="mb-2 text-xs text-red-400">{{ error }}</p>
             <div class="flex gap-2">
                 <input
