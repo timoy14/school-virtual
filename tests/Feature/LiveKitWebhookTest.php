@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Services\LiveKit\WebhookVerifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 
@@ -292,4 +294,33 @@ it('stores the sid on the presence', function () {
     fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'sid' => 'PA_x', 'created_at' => 1793000000]);
     hook();
     expect(RoomPresence::sole()->livekit_sid)->toBe('PA_x');
+});
+
+it('is not rate limited: 700 webhook calls in a minute all succeed', function () {
+    fakeVerifier(['event' => 'track_published']);
+    for ($i = 0; $i < 700; $i++) {
+        $status = hook()->status();
+        if ($status !== 204) {
+            break;
+        }
+    }
+    expect($status)->toBe(204);
+});
+
+it('does not start a session or track a site session for webhooks', function () {
+    config(['session.driver' => 'database']);
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000000]);
+
+    hook()->assertNoContent()->assertCookieMissing(config('session.cookie'));
+
+    expect(DB::table('sessions')->count())->toBe(0)->and(DB::table('site_sessions')->count())->toBe(0);
+});
+
+it('returns 204 for ignored event types without touching the dedupe cache', function () {
+    $room = hookRoom();
+    fakeVerifier(['id' => 'EV_tp', 'event' => 'track_published', 'room' => $room->livekit_name, 'identity' => 'u1']);
+    hook()->assertNoContent();
+    expect(Cache::has('livekit:webhook:EV_tp'))->toBeFalse();
 });

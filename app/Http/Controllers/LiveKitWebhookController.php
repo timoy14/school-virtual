@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Log;
 
 class LiveKitWebhookController extends Controller
 {
+    private const HANDLED = ['participant_joined', 'participant_left', 'room_finished'];
+
     public function __invoke(Request $request, WebhookVerifier $verifier): Response
     {
         try {
@@ -23,6 +25,10 @@ class LiveKitWebhookController extends Controller
             Log::warning('LiveKit webhook rejected: '.$e->getMessage());
 
             return response('Invalid signature', 401);
+        }
+
+        if (! in_array($event['event'], self::HANDLED, true)) {
+            return response()->noContent();
         }
 
         $room = $event['room'] ? Room::where('livekit_name', $event['room'])->first() : null;
