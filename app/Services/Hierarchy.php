@@ -14,10 +14,13 @@ use Illuminate\Support\Facades\DB;
  */
 class Hierarchy
 {
+    /** @var array<string, array<int, Collection<int, int>>> results memoized per method and viewer id (bound as scoped: one request) */
+    private array $memo = [];
+
     /** @return Collection<int, int> */
     public function visibleUserIds(User $viewer): Collection
     {
-        return match ($viewer->role) {
+        return $this->memo[__FUNCTION__][$viewer->id] ??= match ($viewer->role) {
             Role::Principal => User::query()->pluck('id')->map(fn ($id) => (int) $id),
             Role::HeadTeacher, Role::Teacher => $this->assignableTeacherIds($viewer)
                 ->merge($this->manageableStudentIds($viewer))
@@ -26,7 +29,8 @@ class Hierarchy
         };
     }
 
-    public function canViewAttendanceOf(User $viewer, User $target): bool
+    /** @param  Collection<int, int>|null  $visible  the viewer's already computed visibleUserIds, to avoid recomputing */
+    public function canViewAttendanceOf(User $viewer, User $target, ?Collection $visible = null): bool
     {
         if ($viewer->is($target)) {
             return true;
@@ -44,7 +48,7 @@ class Hierarchy
             return false;
         }
 
-        return $this->visibleUserIds($viewer)->contains($target->id);
+        return ($visible ?? $this->visibleUserIds($viewer))->contains($target->id);
     }
 
     /**
@@ -72,6 +76,12 @@ class Hierarchy
     /** @return Collection<int, int> */
     public function manageableStudentIds(User $viewer): Collection
     {
+        return $this->memo[__FUNCTION__][$viewer->id] ??= $this->loadManageableStudentIds($viewer);
+    }
+
+    /** @return Collection<int, int> */
+    private function loadManageableStudentIds(User $viewer): Collection
+    {
         if ($viewer->isPrincipal()) {
             return $this->ids(User::query()->role(Role::Student));
         }
@@ -91,6 +101,12 @@ class Hierarchy
 
     /** @return Collection<int, int> */
     public function assignableTeacherIds(User $viewer): Collection
+    {
+        return $this->memo[__FUNCTION__][$viewer->id] ??= $this->loadAssignableTeacherIds($viewer);
+    }
+
+    /** @return Collection<int, int> */
+    private function loadAssignableTeacherIds(User $viewer): Collection
     {
         if ($viewer->isPrincipal()) {
             return $this->ids(User::query()->whereIn('role', Role::teachingValues()));

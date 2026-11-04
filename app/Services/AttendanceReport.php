@@ -40,7 +40,8 @@ class AttendanceReport
             ->get()
             ->groupBy(fn (RoomPresence $p) => $p->room_id.'|'.$p->joined_at->setTimezone($tz)->toDateString());
 
-        $visible = $this->hierarchy->visibleUserIds($viewer)->flip();
+        $visibleIds = $this->hierarchy->visibleUserIds($viewer);
+        $visible = $visibleIds->flip();
         $canSeeTeacher = [];
         $rows = collect();
 
@@ -87,7 +88,7 @@ class AttendanceReport
                     if (! $user->role->teaches()) {
                         continue;
                     }
-                    $canSeeTeacher[$userId] ??= $this->hierarchy->canViewAttendanceOf($viewer, $user);
+                    $canSeeTeacher[$userId] ??= $this->hierarchy->canViewAttendanceOf($viewer, $user, $visibleIds);
                     if (! $canSeeTeacher[$userId]) {
                         continue;
                     }
