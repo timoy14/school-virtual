@@ -93,14 +93,16 @@ it('deactivates and activates, blocking login while deactivated', function () {
     $principal = User::factory()->principal()->create();
 
     $this->actingAs($principal)->post("/admin/staff/{$t->id}/deactivate")->assertRedirect();
-    expect($t->refresh()->status)->toBe(UserStatus::Deactivated);
+    expect($t->refresh()->status)->toBe(UserStatus::Deactivated)
+        ->and($t->deactivated_at)->not->toBeNull();
 
     auth()->logout();
     $this->post('/login', ['email' => $t->email, 'password' => 'Str0ng-Passw0rd!']);
     $this->assertGuest();
 
     $this->actingAs($principal)->post("/admin/staff/{$t->id}/activate")->assertRedirect();
-    expect($t->refresh()->status)->toBe(UserStatus::Active);
+    expect($t->refresh()->status)->toBe(UserStatus::Active)
+        ->and($t->deactivated_at)->toBeNull();
 });
 
 it('does not let the principal manage principal accounts or themself', function () {

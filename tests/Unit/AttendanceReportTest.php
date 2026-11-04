@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Enums\UserStatus;
 use App\Models\Room;
 use App\Models\RoomCancellation;
 use App\Models\RoomPresence;
@@ -228,4 +229,16 @@ it('reports each roster membership period of a re-added student once', function 
     $rows = ($this->rows)($this->principal)->where('userId', $this->S1->id);
 
     expect($rows->pluck('date')->sort()->values()->all())->toBe(['2026-11-02', '2026-11-06']);
+});
+
+it('stops absent rows for a student from the day they were deactivated, keeping attended ones', function () {
+    ($this->presence)($this->S1, '2026-11-04 08:00', '2026-11-04 08:20');
+    $this->S2->forceFill(['status' => UserStatus::Deactivated, 'deactivated_at' => '2026-11-04 07:00:00'])->save();
+    $this->S1->forceFill(['status' => UserStatus::Deactivated, 'deactivated_at' => '2026-11-04 10:00:00'])->save();
+
+    $rows = ($this->rows)($this->principal);
+
+    expect($rows->where('userId', $this->S2->id)->pluck('date')->values()->all())->toBe(['2026-11-02'])
+        ->and($rows->where('userId', $this->S1->id)->pluck('date')->sort()->values()->all())->toBe(['2026-11-02', '2026-11-04'])
+        ->and(($this->find)($rows, $this->S1, '2026-11-04')->minutesPresent)->toBe(20);
 });

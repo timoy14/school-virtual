@@ -84,7 +84,10 @@ class RoomRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
-            $total = 1 + count(Arr::wrap($this->input('co_teacher_ids', []))) + count(Arr::wrap($this->input('student_ids', [])));
+            // Deactivated students may stay rostered (history) but don't take a seat.
+            $studentIds = collect(Arr::wrap($this->input('student_ids', [])))->filter(fn ($id) => is_numeric($id));
+            $activeStudents = User::query()->whereIn('id', $studentIds->all())->active()->count();
+            $total = 1 + count(Arr::wrap($this->input('co_teacher_ids', []))) + $activeStudents;
             if ($total > Room::CAPACITY) {
                 $validator->errors()->add('student_ids', 'A room can hold at most '.Room::CAPACITY.' people including teachers.');
             }

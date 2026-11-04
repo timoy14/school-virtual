@@ -95,10 +95,12 @@ it('deactivates and activates students, and 404s non-students', function () {
     $t1 = User::factory()->teacher()->create();
     $s = User::factory()->student()->create();
     $s->teachers()->attach($t1);
+    $this->travelTo('2026-11-04 10:15:00');
     $this->actingAs($t1)->post("/admin/students/{$s->id}/deactivate")->assertRedirect();
-    expect($s->fresh()->status)->toBe(UserStatus::Deactivated);
+    expect($s->fresh()->status)->toBe(UserStatus::Deactivated)
+        ->and($s->fresh()->deactivated_at->format('Y-m-d H:i'))->toBe('2026-11-04 10:15');
     $this->actingAs($t1)->post("/admin/students/{$s->id}/activate")->assertRedirect();
-    expect($s->fresh()->status)->toBe(UserStatus::Active);
+    expect($s->fresh()->status)->toBe(UserStatus::Active)->and($s->fresh()->deactivated_at)->toBeNull();
     $this->actingAs($t1)->post("/admin/students/{$t1->id}/deactivate")->assertNotFound();
 });
 

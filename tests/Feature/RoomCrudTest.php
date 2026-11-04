@@ -278,3 +278,15 @@ it('soft-removes a student from the roster and re-adds them as a new membership'
     expect($periods)->toBe([['2026-11-02', '2026-11-09'], ['2026-11-16', null]])
         ->and($room->fresh()->students->pluck('id')->sort()->values()->all())->toBe([$a, $b]);
 });
+
+it('does not count deactivated rostered students toward capacity', function () {
+    $t = User::factory()->teacher()->create();
+    $ids = studentsOf($t, 10);
+    $this->actingAs($t)->post('/rooms', roomPayload(['student_ids' => $ids]));
+    $room = Room::firstOrFail();
+    User::find($ids[0])->forceFill(['status' => UserStatus::Deactivated])->save();
+    [$new] = studentsOf($t, 1);
+
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload(['student_ids' => [...$ids, $new]]))->assertRedirect('/rooms');
+    expect($room->fresh()->students)->toHaveCount(11);
+});

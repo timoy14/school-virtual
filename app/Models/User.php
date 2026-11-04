@@ -29,6 +29,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $password
  * @property Role $role
  * @property UserStatus $status
+ * @property Carbon|null $deactivated_at
  * @property string|null $student_id
  * @property int|null $head_teacher_id
  * @property string|null $two_factor_secret
@@ -59,7 +60,18 @@ class User extends Authenticatable
             'two_factor_confirmed_at' => 'datetime',
             'role' => Role::class,
             'status' => UserStatus::class,
+            'deactivated_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Every status change keeps deactivated_at in step (attendance stops counting from it).
+        static::saving(function (User $user) {
+            if ($user->isDirty('status') && ! $user->isDirty('deactivated_at')) {
+                $user->deactivated_at = $user->status === UserStatus::Deactivated ? now() : null;
+            }
+        });
     }
 
     protected function fullName(): Attribute

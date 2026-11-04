@@ -66,6 +66,9 @@ class AttendanceReport
                             continue;
                         }
                         $mine = $byUser->get($student->id, collect());
+                        if ($mine->isEmpty() && $this->deactivatedBy($student, $date, $tz)) {
+                            continue;
+                        }
                         $intervals = $mine->map(fn (RoomPresence $p) => $this->interval($p, $now))
                             ->map(fn ($i) => [$i[0]->max($occ['start']), $i[1]->min($effectiveEnd)])
                             ->filter(fn ($i) => $i[1] > $i[0])->all();
@@ -132,6 +135,13 @@ class AttendanceReport
         $removed = $student->pivot->removed_on;
 
         return $student->pivot->added_on <= $date && ($removed === null || $date < $removed);
+    }
+
+    /** Deactivated on or before $date: no more absent rows (days they did attend are kept). */
+    private function deactivatedBy(User $student, string $date, string $tz): bool
+    {
+        return $student->deactivated_at !== null
+            && $student->deactivated_at->setTimezone($tz)->toDateString() <= $date;
     }
 
     /** @param array{start: CarbonImmutable, end: CarbonImmutable} $occ */
