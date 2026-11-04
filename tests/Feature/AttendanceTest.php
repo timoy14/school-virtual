@@ -229,3 +229,14 @@ test('head teacher logins exclude principal and other head teachers', function (
 
     expect($names)->toBe(collect([$this->ht, $this->T1, $this->S1])->map->full_name->sort()->values()->all());
 });
+
+test('a capped browser export redirects back to the page with errors.range shared', function () {
+    config(['attendance.export_max_rows' => 2]);
+
+    $this->actingAs($this->principal)->from('/attendance?from=2026-11-01&to=2026-11-30')
+        ->get('/attendance/export?from=2026-11-01&to=2026-11-30')
+        ->assertRedirect('/attendance?from=2026-11-01&to=2026-11-30');
+
+    $this->get('/attendance?from=2026-11-01&to=2026-11-30')
+        ->assertInertia(fn (Assert $p) => $p->where('errors.range', 'Too many rows — narrow the date range or add a filter.'));
+});

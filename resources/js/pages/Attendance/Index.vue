@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { reactive } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, reactive } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -71,12 +71,23 @@ function apply(tab: string = props.tab) {
     router.get('/attendance', query(tab), { preserveState: true });
 }
 
+// Export what is on screen: the applied filters, not unsaved edits in the form.
 function exportUrl() {
-    const q = query();
-    delete q.tab;
+    const q: Record<string, string> = {};
+    for (const [k, v] of Object.entries(props.filters)) {
+        if (v !== '' && v !== null) q[k] = String(v);
+    }
     const base = props.tab === 'logins' ? '/attendance/logins/export' : '/attendance/export';
-    return `${base}?${new URLSearchParams(q as Record<string, string>).toString()}`;
+    return `${base}?${new URLSearchParams(q).toString()}`;
 }
+
+// A capped or invalid export redirects back here with validation errors.
+const page = usePage();
+const exportErrors = computed(() =>
+    ['range', 'from', 'to', 'room_id', 'teacher_id', 'role']
+        .map((k) => (page.props.errors as Record<string, string>)[k])
+        .filter(Boolean),
+);
 
 const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm';
 </script>
@@ -152,7 +163,18 @@ const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm';
             </Button>
         </form>
 
-        <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+        <p
+            v-for="(m, i) in exportErrors"
+            :key="i"
+            role="alert"
+            class="text-sm text-red-600"
+        >
+            {{ m }}
+        </p>
+
+        <p v-if="error" role="alert" class="text-sm text-red-600">
+            {{ error }}
+        </p>
 
         <div v-else class="overflow-x-auto rounded-lg border">
             <table v-if="tab === 'rooms'" class="w-full text-left text-sm">
