@@ -190,3 +190,29 @@ it('still serves /rooms/create before the {room} route', function () {
     $this->actingAs(User::factory()->teacher()->create())->get('/rooms/create')
         ->assertInertia(fn (Assert $p) => $p->component('Rooms/Form'));
 });
+
+it('clips a student token to the window end but not a teacher token', function () {
+    $this->travelTo('2026-11-04 08:59:50');
+    $t = User::factory()->teacher()->create();
+    $s = User::factory()->student()->create();
+    $room = joinRoom($t, [$s]);
+    $ttl = function ($u) use ($room) {
+        $j = JWT::decode($this->actingAs($u)->postJson("/rooms/{$room->id}/join")->assertOk()->json('token'), new Key(config('livekit.api_secret'), 'HS256'));
+
+        return $j->exp - $j->nbf;
+    };
+
+    expect($ttl($s))->toBe(10)->and($ttl($t))->toBe(600);
+
+    $this->travelTo('2026-11-04 08:30:00');
+    expect($ttl($s))->toBe(600);
+});
+
+it('returns 503 not_configured instead of a 500 when the secret is too short', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    config(['livekit.api_secret' => 'short']);
+    $t = User::factory()->teacher()->create();
+    $room = joinRoom($t);
+
+    $this->actingAs($t)->postJson("/rooms/{$room->id}/join")->assertStatus(503)->assertJson(['reason' => 'not_configured']);
+});

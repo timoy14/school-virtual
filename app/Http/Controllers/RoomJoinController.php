@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Room;
+use App\Services\LiveKit\LiveKitNotConfigured;
 use App\Services\LiveKit\TokenFactory;
 use App\Services\RoomAccess;
 use App\Services\RoomSchedule;
@@ -52,8 +53,20 @@ class RoomJoinController extends Controller
 
         $isTeacher = $this->access->isRosteredTeacher($user, $room);
 
+        // Students must not be able to connect after their window closes.
+        $window = (new RoomSchedule($room))->currentWindow($now);
+        $expiresBy = ! $isTeacher && ! $result->observer && $window ? $window['end'] : null;
+
+        try {
+            $token = $this->tokens->make($user, $room, $result->observer, $isTeacher, $expiresBy);
+        } catch (LiveKitNotConfigured $e) {
+            report($e);
+
+            return response()->json(['reason' => 'not_configured', 'message' => $e->getMessage()], 503);
+        }
+
         return response()->json([
-            'token' => $this->tokens->make($user, $room, $result->observer, $isTeacher),
+            'token' => $token,
             'url' => config('livekit.url'),
             'identity' => TokenFactory::identityFor($user),
             'observer' => $result->observer,
