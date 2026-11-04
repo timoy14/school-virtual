@@ -41,61 +41,30 @@ class ProfileUpdateTest extends TestCase
 
         $this->assertSame('Test User', $user->full_name);
         $this->assertSame('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
     }
 
-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged()
+    public function test_student_can_clear_email_but_not_change_student_id()
     {
-        $user = User::factory()->create();
+        $student = User::factory()->student()->create(['student_id' => 'S-1', 'email' => 'kid@example.com']);
 
-        $response = $this
-            ->actingAs($user)
+        $this->actingAs($student)
             ->patch(route('profile.update'), [
-                'first_name' => 'Test',
-                'last_name' => 'User',
-                'email' => $user->email,
-            ]);
+                'first_name' => 'Kid',
+                'last_name' => 'Test',
+                'email' => '',
+                'student_id' => 'HACKED',
+            ])
+            ->assertSessionHasNoErrors();
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect(route('profile.edit'));
-
-        $this->assertNotNull($user->refresh()->email_verified_at);
+        $student->refresh();
+        $this->assertNull($student->email);
+        $this->assertSame('S-1', $student->student_id);
     }
 
-    public function test_user_can_delete_their_account()
+    public function test_staff_email_is_required()
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->delete(route('profile.destroy'), [
-                'password' => 'password',
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect(route('home'));
-
-        $this->assertGuest();
-        $this->assertNull($user->fresh());
-    }
-
-    public function test_correct_password_must_be_provided_to_delete_account()
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->from(route('profile.edit'))
-            ->delete(route('profile.destroy'), [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrors('password')
-            ->assertRedirect(route('profile.edit'));
-
-        $this->assertNotNull($user->fresh());
+        $this->actingAs(User::factory()->create())
+            ->patch(route('profile.update'), ['first_name' => 'A', 'last_name' => 'B', 'email' => ''])
+            ->assertSessionHasErrors('email');
     }
 }

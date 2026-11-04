@@ -4,12 +4,17 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Enums\Role;
+use App\Enums\UserStatus;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -41,6 +46,23 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+
+        Fortify::authenticateUsing(function (Request $request) {
+            $login = trim((string) $request->input('login'));
+            $user = str_contains($login, '@')
+                ? User::where('email', Str::lower($login))->first()
+                : User::where('student_id', $login)->first();
+
+            if (! $user || ! Hash::check((string) $request->input('password'), $user->password)) {
+                return null;
+            }
+
+            if ($user->status === UserStatus::Deactivated) {
+                throw ValidationException::withMessages(['login' => 'This account has been deactivated.']);
+            }
+
+            return $user;
+        });
     }
 
     /**
@@ -63,11 +85,13 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::verifyEmailView(fn (Request $request) => Inertia::render('auth/VerifyEmail', [
-            'status' => $request->session()->get('status'),
-        ]));
-
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
+            'teachers' => User::active()
+                ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                ->orderBy('first_name')->orderBy('last_name')
+                ->get(['id', 'first_name', 'last_name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'full_name' => $u->full_name])
+                ->values(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]));
 

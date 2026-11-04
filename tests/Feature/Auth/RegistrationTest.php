@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Features;
 use Tests\TestCase;
@@ -24,12 +25,15 @@ class RegistrationTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_new_users_can_register()
+    public function test_new_students_can_register()
     {
+        $teacher = User::factory()->teacher()->create();
+
         $response = $this->post(route('register.store'), [
+            'student_id' => 'S-1001',
             'first_name' => 'Test',
             'last_name' => 'User',
-            'email' => 'test@example.com',
+            'teacher_id' => $teacher->id,
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
