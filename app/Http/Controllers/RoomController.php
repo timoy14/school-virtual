@@ -26,7 +26,10 @@ class RoomController extends Controller
         $user = $request->user();
         $now = CarbonImmutable::now(config('app.timezone'));
 
-        $query = Room::query()->with(['presences' => fn ($q) => $q->open()->where('observer', false)->with('user')])->orderBy('name');
+        $query = Room::query()->with([
+            'presences' => fn ($q) => $q->open()->where('observer', false)->with('user'),
+            'cancellations:id,room_id,date',
+        ])->orderBy('name');
         if (! $user->isPrincipal()) {
             $query->whereHas($user->teaches() ? 'teachers' : 'students', fn ($q) => $q->where('users.id', $user->id));
         }

@@ -113,7 +113,7 @@ class AttendanceReport
     /** @return Collection<int, Room> */
     private function visibleRooms(User $viewer, AttendanceFilters $f): Collection
     {
-        $q = Room::query()->with('studentsIncludingRemoved');
+        $q = Room::query()->with(['studentsIncludingRemoved', 'cancellations:id,room_id,date']);
 
         if (! $viewer->isPrincipal()) {
             $ids = $this->hierarchy->assignableTeacherIds($viewer);

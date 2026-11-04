@@ -22,7 +22,8 @@ class RoomJoinController extends Controller
     {
         $user = $request->user();
         $now = CarbonImmutable::now(config('app.timezone'));
-        $result = $this->access->check($user, $room, $now);
+        $schedule = new RoomSchedule($room);
+        $result = $this->access->check($user, $room, $now, $schedule);
 
         if (! $result->allowed && $result->reason === 'locked') {
             return redirect()->route('rooms.index')->with('status', "This room isn't open yet.");
@@ -30,12 +31,14 @@ class RoomJoinController extends Controller
         // 'full' is surfaced when the page requests a token; the page itself may render.
         abort_if(! $result->allowed && $result->reason !== 'full', 403);
 
+        $window = $schedule->currentWindow($now);
+
         return Inertia::render('Rooms/Live', ['room' => [
             'id' => $room->id,
             'name' => $room->name,
-            'schedule_label' => (new RoomSchedule($room))->label(),
-            'closes_at' => $this->closesAt($room, $now),
-            'is_teacher' => $this->access->isRosteredTeacher($user, $room),
+            'schedule_label' => $schedule->label(),
+            'closes_at' => $window ? $window['end']->toIso8601String() : null,
+            'is_teacher' => $result->isTeacher,
             'is_observer' => $result->observer,
             'identity' => TokenFactory::identityFor($user),
         ]]);
@@ -45,16 +48,17 @@ class RoomJoinController extends Controller
     {
         $user = $request->user();
         $now = CarbonImmutable::now(config('app.timezone'));
-        $result = $this->access->check($user, $room, $now);
+        $schedule = new RoomSchedule($room);
+        $result = $this->access->check($user, $room, $now, $schedule);
 
         if (! $result->allowed) {
             return response()->json(['reason' => $result->reason], $result->reason === 'full' ? 409 : 403);
         }
 
-        $isTeacher = $this->access->isRosteredTeacher($user, $room);
+        $isTeacher = $result->isTeacher;
 
         // Students must not be able to connect after their window closes.
-        $window = (new RoomSchedule($room))->currentWindow($now);
+        $window = $schedule->currentWindow($now);
         $expiresBy = ! $isTeacher && ! $result->observer && $window ? $window['end'] : null;
 
         try {
@@ -70,14 +74,7 @@ class RoomJoinController extends Controller
             'url' => config('livekit.url'),
             'identity' => TokenFactory::identityFor($user),
             'observer' => $result->observer,
-            'closes_at' => $this->closesAt($room, $now),
+            'closes_at' => $window ? $window['end']->toIso8601String() : null,
         ]);
-    }
-
-    private function closesAt(Room $room, CarbonImmutable $now): ?string
-    {
-        $window = (new RoomSchedule($room))->currentWindow($now);
-
-        return $window ? $window['end']->toIso8601String() : null;
     }
 }

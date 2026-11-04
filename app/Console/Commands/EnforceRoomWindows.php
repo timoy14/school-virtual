@@ -33,7 +33,7 @@ class EnforceRoomWindows extends Command
         $schedules = [];
         $rosters = [];
 
-        $presences = RoomPresence::query()->open()->with('room')->get();
+        $presences = RoomPresence::query()->open()->with('room.cancellations:id,room_id,date')->get();
 
         foreach ($presences as $presence) {
             $room = $presence->room;
@@ -89,6 +89,7 @@ class EnforceRoomWindows extends Command
         $today = $now->toDateString();
         $withOpen = RoomPresence::query()->open()->distinct()->pluck('room_id');
         $rooms = Room::query()
+            ->with('cancellations:id,room_id,date')
             ->whereIn('id', $withOpen)
             ->orWhere(fn ($q) => $q->whereDate('starts_on', '<=', $today)->whereDate('ends_on', '>=', $today))
             ->get()

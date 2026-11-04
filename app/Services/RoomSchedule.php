@@ -49,6 +49,9 @@ class RoomSchedule
         $last = CarbonImmutable::parse($this->room->ends_on->toDateString(), config('app.timezone'));
 
         for ($day = $at->startOfDay(); $day->lessThanOrEqualTo($last); $day = $day->addDay()) {
+            if (! in_array($day->dayOfWeekIso, $this->room->weekdays, true)) {
+                continue;
+            }
             $w = $this->windowOn($day);
             if ($w && $w['start']->greaterThan($at)) {
                 return $w['start'];
@@ -94,7 +97,11 @@ class RoomSchedule
     /** @return array<string, true> */
     private function cancelledDates(): array
     {
-        return $this->cancelled ??= $this->room->cancellations()->pluck('date')
+        $dates = $this->room->relationLoaded('cancellations')
+            ? $this->room->cancellations->pluck('date')
+            : $this->room->cancellations()->pluck('date');
+
+        return $this->cancelled ??= $dates
             ->mapWithKeys(fn ($d) => [substr((string) $d, 0, 10) => true])->all();
     }
 }
