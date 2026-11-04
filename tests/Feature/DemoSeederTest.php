@@ -40,6 +40,6 @@ it('seeds demo data with rooms open now', function () {
 it('refuses to run in production', function () {
     app()->detectEnvironment(fn () => 'production');
 
-    expect(fn () => $this->seed(DemoSeeder::class))->toThrow(RuntimeException::class);
+    expect(fn () => (new DemoSeeder)->run())->toThrow(RuntimeException::class);
     expect(User::count())->toBe(0);
 });

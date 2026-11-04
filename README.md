@@ -26,7 +26,7 @@ SQLite is the default locally (`DB_CONNECTION=sqlite`). Run the app with `php ar
 php artisan migrate:fresh --seed --seeder=DemoSeeder
 ```
 
-Creates `principal@demo.test`, `head@demo.test`, `teacher1@demo.test`, `teacher2@demo.test` (both teachers are under the head teacher), 12 active students `S-0001`..`S-0012`, `S-0006` is linked to both teachers, one pending self-signup student `S-0013`, and two rooms that are open right now ("Math 7-A", "Science 7-B", every day, open from one hour before the current hour until up to 3 hours later, clamped to the end of the day). All passwords are `password`. The seeder is never run by `DatabaseSeeder` and refuses to run in production.
+Creates `principal@demo.test`, `head@demo.test`, `teacher1@demo.test`, `teacher2@demo.test` (both teachers are under the head teacher), 12 active students `S-0001`..`S-0012`, `S-0006` is linked to both teachers, one pending self-signup student `S-0013`, and two rooms that are open right now ("Math 7-A", "Science 7-B", every day, open from one hour before the current hour until up to 3 hours later, clamped to the end of the day). All passwords are `password`. The seeder is never run by `DatabaseSeeder` and throws in production.
 
 ## Configuration (`.env`)
 
