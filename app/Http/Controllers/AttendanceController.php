@@ -26,6 +26,12 @@ class AttendanceController extends Controller
 {
     private const PER_PAGE = 50;
 
+    /** @var Collection<int, Room>|null */
+    private ?Collection $roomOptions = null;
+
+    /** @var Collection<int, User>|null */
+    private ?Collection $teacherOptions = null;
+
     private const TOO_MANY = 'Too many rows — narrow the date range or add a filter.';
 
     public function __construct(private AttendanceReport $report, private Hierarchy $hierarchy) {}
@@ -39,7 +45,7 @@ class AttendanceController extends Controller
         $data = $tab === 'logins'
             ? $this->loginRows($viewer, $f)
             : $this->report->rows($viewer, $f)->map(fn ($r) => $r->toArray());
-        $tooMany = $data->count() > $this->maxRows();
+        $tooMany = $this->overCap($data);
         if ($tooMany) {
             $data = collect();
         }
@@ -48,13 +54,7 @@ class AttendanceController extends Controller
             'tab' => $tab,
             'error' => $tooMany ? self::TOO_MANY : null,
             'rows' => $this->paginate($data, $request),
-            'filters' => [
-                'from' => $f->from->toDateString(),
-                'to' => $f->to->toDateString(),
-                'room_id' => $f->roomId,
-                'teacher_id' => $f->teacherId,
-                'role' => $f->role?->value,
-            ],
+            'filters' => $f->toArray(),
             'rooms' => $this->roomOptions($viewer)->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values(),
             'teachers' => $this->teacherOptions($viewer)->map(fn ($u) => ['id' => $u->id, 'full_name' => $u->full_name])->values(),
             'roles' => collect($this->allowedRoles($viewer))->map(fn (Role $r) => ['value' => $r->value, 'label' => $r->label()])->values(),
@@ -89,12 +89,17 @@ class AttendanceController extends Controller
 
     private function maxRows(): int
     {
-        return (int) config('attendance.export_max_rows', 20000);
+        return (int) config('attendance.export_max_rows');
+    }
+
+    private function overCap(Collection $rows): bool
+    {
+        return $rows->count() > $this->maxRows();
     }
 
     private function guardCap(Collection $rows): void
     {
-        if ($rows->count() > $this->maxRows()) {
+        if ($this->overCap($rows)) {
             throw ValidationException::withMessages(['range' => self::TOO_MANY]);
         }
     }
@@ -131,6 +136,12 @@ class AttendanceController extends Controller
     /** @return Collection<int, Room> */
     private function roomOptions(User $viewer): Collection
     {
+        return $this->roomOptions ??= $this->loadRoomOptions($viewer);
+    }
+
+    /** @return Collection<int, Room> */
+    private function loadRoomOptions(User $viewer): Collection
+    {
         $q = Room::query()->orderBy('name');
         if (! $viewer->isPrincipal()) {
             $ids = $this->hierarchy->assignableTeacherIds($viewer)->all();
@@ -143,7 +154,7 @@ class AttendanceController extends Controller
     /** @return Collection<int, User> */
     private function teacherOptions(User $viewer): Collection
     {
-        return User::query()->whereIn('id', $this->hierarchy->assignableTeacherIds($viewer)->all())
+        return $this->teacherOptions ??= User::query()->whereIn('id', $this->hierarchy->assignableTeacherIds($viewer)->all())
             ->orderBy('first_name')->orderBy('last_name')->get();
     }
 
