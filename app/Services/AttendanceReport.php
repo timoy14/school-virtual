@@ -61,8 +61,8 @@ class AttendanceReport
                     $scheduled = (int) floor($occ['start']->diffInSeconds($occ['end'], true) / 60);
                     $effectiveEnd = $occ['end']->min($now);
 
-                    foreach ($room->students as $student) {
-                        if (! isset($visible[$student->id]) || $student->pivot->added_on > $date) {
+                    foreach ($room->studentsIncludingRemoved as $student) {
+                        if (! isset($visible[$student->id]) || ! $this->onRosterOn($student, $date)) {
                             continue;
                         }
                         $mine = $byUser->get($student->id, collect());
@@ -110,7 +110,7 @@ class AttendanceReport
     /** @return Collection<int, Room> */
     private function visibleRooms(User $viewer, AttendanceFilters $f): Collection
     {
-        $q = Room::query()->with(['students', 'teachers']);
+        $q = Room::query()->with('studentsIncludingRemoved');
 
         if (! $viewer->isPrincipal()) {
             $ids = $this->hierarchy->assignableTeacherIds($viewer);
@@ -124,6 +124,14 @@ class AttendanceReport
         }
 
         return $q->get();
+    }
+
+    /** Membership periods are half-open: [added_on, removed_on). */
+    private function onRosterOn(User $student, string $date): bool
+    {
+        $removed = $student->pivot->removed_on;
+
+        return $student->pivot->added_on <= $date && ($removed === null || $date < $removed);
     }
 
     /** @param array{start: CarbonImmutable, end: CarbonImmutable} $occ */

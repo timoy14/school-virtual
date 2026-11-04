@@ -39,16 +39,31 @@ class Room extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** Current teachers (roster rows not removed). */
     public function teachers(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'room_user')
-            ->wherePivot('role', 'teacher')->withPivot('added_on')->withTimestamps();
+        return $this->roster('teacher')->wherePivotNull('removed_on');
     }
 
+    /** Current students: used for access, capacity and the UI. */
     public function students(): BelongsToMany
     {
+        return $this->roster('student')->wherePivotNull('removed_on');
+    }
+
+    /**
+     * Every student membership period, removed ones included (a student re-added after removal
+     * appears once per period). For attendance history only.
+     */
+    public function studentsIncludingRemoved(): BelongsToMany
+    {
+        return $this->roster('student');
+    }
+
+    private function roster(string $role): BelongsToMany
+    {
         return $this->belongsToMany(User::class, 'room_user')
-            ->wherePivot('role', 'student')->withPivot('added_on')->withTimestamps();
+            ->wherePivot('role', $role)->withPivot('added_on', 'removed_on')->withTimestamps();
     }
 
     public function cancellations(): HasMany

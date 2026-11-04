@@ -127,7 +127,8 @@ class RoomController extends Controller
     }
 
     /**
-     * Owner is always a teacher; existing members keep their added_on date.
+     * Owner is always a teacher; existing members keep their added_on date. Removal ends the
+     * membership (removed_on = today) rather than deleting it; a re-add starts a new period.
      *
      * @param  array<string, mixed>  $data
      */
@@ -137,19 +138,24 @@ class RoomController extends Controller
             ->union(collect($data['co_teacher_ids'])->mapWithKeys(fn ($id) => [(int) $id => 'teacher']))
             ->union(collect($data['student_ids'])->mapWithKeys(fn ($id) => [(int) $id => 'student']));
 
-        $existing = DB::table('room_user')->where('room_id', $room->id)->get()->keyBy('user_id');
+        $today = now()->toDateString();
+        $current = DB::table('room_user')->where('room_id', $room->id)->whereNull('removed_on');
+        $existing = (clone $current)->get()->keyBy('user_id');
 
-        DB::table('room_user')->where('room_id', $room->id)->whereNotIn('user_id', $wanted->keys())->delete();
+        foreach ($existing as $userId => $row) {
+            if ($wanted->get($userId) !== $row->role) {
+                DB::table('room_user')->where('id', $row->id)->update(['removed_on' => $today, 'updated_at' => now()]);
+            }
+        }
 
         foreach ($wanted as $userId => $role) {
-            $row = $existing->get($userId);
-            if ($row && $row->role === $role) {
+            if ($existing->get($userId)?->role === $role) {
                 continue;
             }
-            DB::table('room_user')->updateOrInsert(
-                ['room_id' => $room->id, 'user_id' => $userId],
-                ['role' => $role, 'added_on' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()],
-            );
+            DB::table('room_user')->insert([
+                'room_id' => $room->id, 'user_id' => $userId, 'role' => $role,
+                'added_on' => $today, 'removed_on' => null, 'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
     }
 

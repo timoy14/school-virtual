@@ -210,3 +210,22 @@ it('does not double count overlapping presences from two sessions (sids) of one 
 
     expect(($this->find)(($this->rows)($this->principal), $this->S1, '2026-11-04')->minutesPresent)->toBe(40);
 });
+
+it('keeps a removed student\'s past rows and drops dates from the removal on', function () {
+    ($this->presence)($this->S1, '2026-11-02 08:00', '2026-11-02 08:30');
+    $this->room->studentsIncludingRemoved()->updateExistingPivot($this->S1->id, ['removed_on' => '2026-11-06']);
+
+    $rows = ($this->rows)($this->principal)->where('userId', $this->S1->id);
+
+    expect($rows->pluck('date')->sort()->values()->all())->toBe(['2026-11-02', '2026-11-04'])
+        ->and(($this->find)($rows, $this->S1, '2026-11-02')->minutesPresent)->toBe(30);
+});
+
+it('reports each roster membership period of a re-added student once', function () {
+    $this->room->studentsIncludingRemoved()->updateExistingPivot($this->S1->id, ['removed_on' => '2026-11-04']);
+    $this->room->studentsIncludingRemoved()->attach($this->S1->id, ['role' => 'student', 'added_on' => '2026-11-06']);
+
+    $rows = ($this->rows)($this->principal)->where('userId', $this->S1->id);
+
+    expect($rows->pluck('date')->sort()->values()->all())->toBe(['2026-11-02', '2026-11-06']);
+});

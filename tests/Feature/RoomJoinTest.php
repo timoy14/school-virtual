@@ -241,3 +241,12 @@ it('counts a user with two open sessions once toward capacity', function () {
 
     $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertOk();
 });
+
+it('rejects a student removed from the roster', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    $s = User::factory()->student()->create();
+    $room = joinRoom(User::factory()->teacher()->create(), [$s]);
+    $room->studentsIncludingRemoved()->updateExistingPivot($s->id, ['removed_on' => '2026-11-04']);
+
+    $this->actingAs($s)->postJson("/rooms/{$room->id}/join")->assertForbidden()->assertJson(['reason' => 'not_assigned']);
+});

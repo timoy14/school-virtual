@@ -255,3 +255,26 @@ it('tells the form whether the room has attendance', function () {
     $this->actingAs($t)->get("/rooms/{$room->id}/edit")
         ->assertInertia(fn ($a) => $a->where('has_attendance', true));
 });
+
+it('soft-removes a student from the roster and re-adds them as a new membership', function () {
+    $this->travelTo('2026-11-02 07:00:00');
+    $t = User::factory()->teacher()->create();
+    [$a, $b] = studentsOf($t, 2);
+    $this->actingAs($t)->post('/rooms', roomPayload(['student_ids' => [$a, $b]]));
+    $room = Room::firstOrFail();
+
+    $this->travelTo('2026-11-09 07:00:00');
+    $this->actingAs($t)->put("/rooms/{$room->id}", roomPayload(['student_ids' => [$b]]))->assertRedirect('/rooms');
+
+    $room->refresh();
+    expect($room->students->pluck('id')->all())->toBe([$b])
+        ->and($room->studentsIncludingRemoved->firstWhere('id', $a)->pivot->removed_on)->toBe('2026-11-09');
+
+    $this->travelTo('2026-11-16 07:00:00');
+    $this->actingAs($t)->put("/rooms/{$room->id}", roomPayload(['student_ids' => [$a, $b]]))->assertRedirect('/rooms');
+
+    $periods = $room->fresh()->studentsIncludingRemoved->where('id', $a)
+        ->map(fn ($s) => [$s->pivot->added_on, $s->pivot->removed_on])->sortBy(0)->values()->all();
+    expect($periods)->toBe([['2026-11-02', '2026-11-09'], ['2026-11-16', null]])
+        ->and($room->fresh()->students->pluck('id')->sort()->values()->all())->toBe([$a, $b]);
+});
