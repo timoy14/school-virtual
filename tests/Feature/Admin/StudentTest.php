@@ -113,3 +113,59 @@ it('lists only manageable students and forbids students', function () {
         ->assertInertia(fn ($p) => $p->has('students', 2));
     $this->actingAs(User::factory()->student()->create())->get('/admin/students')->assertForbidden();
 });
+
+function linkedStudent(User ...$teachers): User
+{
+    $s = User::factory()->student()->create();
+    $s->teachers()->attach(collect($teachers)->pluck('id')->all());
+
+    return $s;
+}
+
+it('forbids a teacher from managing another teachers student', function () {
+    $t1 = User::factory()->teacher()->create();
+    $s2 = linkedStudent(User::factory()->teacher()->create());
+    $this->actingAs($t1);
+    $this->post("/admin/students/{$s2->id}/reset-password", ['password' => 'Br4nd-New-Pass!'])->assertForbidden();
+    $this->put("/admin/students/{$s2->id}", ['first_name' => 'X', 'last_name' => 'Y'])->assertForbidden();
+    $this->post("/admin/students/{$s2->id}/deactivate")->assertForbidden();
+    $this->post("/admin/students/{$s2->id}/activate")->assertForbidden();
+    expect($s2->fresh()->first_name)->not->toBe('X');
+});
+
+it('rejects a head teacher creating with an out-of-scope teacher', function () {
+    $a = User::factory()->headTeacher()->create();
+    $t2 = User::factory()->teacher()->create();
+    $this->actingAs($a)->post('/admin/students', studentPayload([$t2->id]))->assertSessionHasErrors('teacher_ids.0');
+});
+
+it('keeps out-of-scope links when a head teacher edits links', function () {
+    $a = User::factory()->headTeacher()->create();
+    $t1 = User::factory()->teacher()->create(['head_teacher_id' => $a->id]);
+    $t2 = User::factory()->teacher()->create();
+    $s3 = linkedStudent($t1, $t2);
+    $this->actingAs($a)->put("/admin/students/{$s3->id}", ['first_name' => 'A', 'last_name' => 'B', 'teacher_ids' => [$a->id]])->assertRedirect();
+    expect($s3->teachers()->pluck('users.id')->sort()->values()->all())->toBe(collect([$a->id, $t2->id])->sort()->values()->all());
+});
+
+it('rejects approving a non-pending student and teacher links on approve', function () {
+    $t1 = User::factory()->teacher()->create();
+    $active = linkedStudent($t1);
+    $this->actingAs($t1)->post("/admin/students/{$active->id}/approve")->assertStatus(409);
+
+    $pending = User::factory()->student()->pending()->create();
+    $pending->teachers()->attach($t1);
+    $this->actingAs($t1)->post("/admin/students/{$pending->id}/approve", ['teacher_ids' => [$t1->id]])->assertForbidden();
+    expect($pending->fresh()->status)->toBe(UserStatus::Pending);
+});
+
+it('lets the principal list pending students and approve one', function () {
+    $t1 = User::factory()->teacher()->create();
+    $pending = User::factory()->student()->pending()->create();
+    $pending->teachers()->attach($t1);
+    $p = User::factory()->principal()->create();
+    $this->actingAs($p)->get('/admin/students?status=pending')->assertOk()
+        ->assertInertia(fn ($pg) => $pg->where('tab', 'pending')->has('students', 1));
+    $this->actingAs($p)->post("/admin/students/{$pending->id}/approve")->assertRedirect();
+    expect($pending->fresh()->status)->toBe(UserStatus::Active);
+});

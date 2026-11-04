@@ -41,12 +41,23 @@ watch(
         form.last_name = s?.last_name ?? '';
         form.student_id = s?.student_id ?? '';
         form.password = '';
-        form.teacher_ids = s ? [...s.teacher_ids] : [];
+        // Only ids the viewer may assign; others are preserved server-side.
+        form.teacher_ids = s
+            ? s.teacher_ids.filter((id) =>
+                  props.teachers.some((t) => t.id === id),
+              )
+            : [];
     },
     { immediate: true },
 );
 
 const showTeachers = computed(() => !props.student || props.canChangeTeachers);
+
+const teacherItemErrors = computed(() =>
+    Object.entries(form.errors)
+        .filter(([k]) => k.startsWith('teacher_ids.'))
+        .map(([, v]) => v),
+);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(
@@ -140,7 +151,11 @@ function submit() {
                 </option>
             </select>
             <InputError :message="form.errors.teacher_ids" />
-            <InputError :message="form.errors['teacher_ids.0']" />
+            <InputError
+                v-for="(msg, key) in teacherItemErrors"
+                :key="key"
+                :message="msg"
+            />
         </div>
         <div class="flex gap-2 sm:col-span-2">
             <Button type="submit" :disabled="form.processing">
