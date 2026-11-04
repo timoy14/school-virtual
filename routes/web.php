@@ -3,6 +3,8 @@
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\ChatController;
+use App\Http\Controllers\HandController;
 use App\Http\Controllers\LiveKitWebhookController;
 use App\Http\Controllers\RoomCancellationController;
 use App\Http\Controllers\RoomController;
@@ -39,6 +41,15 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('rooms/{room}/join', [RoomJoinController::class, 'join'])->whereNumber('room')->name('rooms.join');
     Route::post('rooms/{room}/participants/{user}/mute', [RoomModerationController::class, 'mute'])
         ->whereNumber(['room', 'user'])->name('rooms.mute');
+
+    Route::whereNumber(['room', 'message', 'user'])->group(function () {
+        Route::get('rooms/{room}/messages', [ChatController::class, 'index'])->name('rooms.messages.index');
+        Route::post('rooms/{room}/messages', [ChatController::class, 'store'])->name('rooms.messages.store');
+        Route::delete('rooms/{room}/messages/{message}', [ChatController::class, 'destroy'])->name('rooms.messages.destroy');
+        Route::get('rooms/{room}/hands', [HandController::class, 'index'])->name('rooms.hands.index');
+        Route::post('rooms/{room}/hand', [HandController::class, 'raise'])->name('rooms.hand.raise');
+        Route::delete('rooms/{room}/hand/{user}', [HandController::class, 'lower'])->name('rooms.hand.lower');
+    });
 
     Route::middleware('role:principal')->prefix('admin/staff')->name('admin.staff.')->group(function () {
         Route::get('/', [StaffController::class, 'index'])->name('index');
