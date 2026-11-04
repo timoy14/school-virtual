@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\LiveKit\SdkWebhookVerifier;
 use App\Services\LiveKit\TokenFactory;
+use App\Services\LiveKit\WebhookVerifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(TokenFactory::class, fn () => new TokenFactory(
+            (string) config('livekit.api_key'),
+            (string) config('livekit.api_secret'),
+        ));
+
+        $this->app->bind(WebhookVerifier::class, fn () => new SdkWebhookVerifier(
             (string) config('livekit.api_key'),
             (string) config('livekit.api_secret'),
         ));

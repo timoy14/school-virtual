@@ -3,6 +3,7 @@
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\LiveKitWebhookController;
 use App\Http\Controllers\RoomCancellationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\RoomJoinController;
@@ -64,5 +65,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('{room}/cancellations/{date}', [RoomCancellationController::class, 'destroy'])->name('cancellations.destroy');
     });
 });
+
+Route::post('livekit/webhook', LiveKitWebhookController::class)
+    ->middleware('throttle:600,1')->name('livekit.webhook');
 
 require __DIR__.'/settings.php';

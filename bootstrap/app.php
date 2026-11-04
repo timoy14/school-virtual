@@ -20,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        $middleware->validateCsrfTokens(except: ['livekit/webhook']);
+
         $middleware->alias(['active' => EnsureActive::class, 'role' => EnsureRole::class]);
 
         $middleware->web(append: [

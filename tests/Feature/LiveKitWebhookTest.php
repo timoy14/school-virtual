@@ -1,0 +1,152 @@
+<?php
+
+use App\Models\Room;
+use App\Models\RoomPresence;
+use App\Models\User;
+use App\Services\LiveKit\WebhookVerifier;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+
+uses(RefreshDatabase::class);
+
+function fakeVerifier(?array $event): void
+{
+    app()->bind(WebhookVerifier::class, fn () => new class($event) implements WebhookVerifier
+    {
+        public function __construct(private ?array $event) {}
+
+        public function verify(string $body, ?string $auth): array
+        {
+            if ($this->event === null) {
+                throw new RuntimeException('bad signature');
+            }
+
+            return $this->event + ['event' => '', 'room' => null, 'identity' => null, 'metadata' => null, 'created_at' => 0];
+        }
+    });
+}
+
+function hookRoom(): Room
+{
+    $owner = User::factory()->teacher()->create();
+    $room = new Room(['name' => 'Math', 'weekdays' => [3], 'start_time' => '08:00', 'end_time' => '09:00',
+        'starts_on' => '2026-11-01', 'ends_on' => '2027-03-31']);
+    $room->owner_id = $owner->id;
+    $room->livekit_name = 'room-'.uniqid();
+    $room->save();
+
+    return $room;
+}
+
+function hook(): TestResponse
+{
+    return test()->postJson('/livekit/webhook', ['x' => 1], ['Authorization' => 'tok']);
+}
+
+it('rejects a bad signature with 401 and writes nothing', function () {
+    fakeVerifier(null);
+    hook()->assertUnauthorized();
+    expect(RoomPresence::count())->toBe(0);
+});
+
+it('creates a presence on join using the event time', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}",
+        'metadata' => json_encode(['observer' => false]), 'created_at' => 1793000000]);
+
+    hook()->assertNoContent();
+
+    $p = RoomPresence::sole();
+    expect($p->room_id)->toBe($room->id)->and($p->user_id)->toBe($u->id)
+        ->and($p->livekit_identity)->toBe("u{$u->id}")
+        ->and($p->joined_at->getTimestamp())->toBe(1793000000)
+        ->and($p->left_at)->toBeNull()->and($p->observer)->toBeFalse();
+});
+
+it('stores observer from metadata and defaults false on bad metadata', function () {
+    $room = hookRoom();
+    $p = User::factory()->create();
+    $s = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$p->id}",
+        'metadata' => '{"observer":true}', 'created_at' => 1793000000]);
+    hook()->assertNoContent();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$s->id}",
+        'metadata' => 'not json', 'created_at' => 1793000000]);
+    hook()->assertNoContent();
+
+    expect(RoomPresence::where('user_id', $p->id)->value('observer'))->toBeTrue()
+        ->and(RoomPresence::where('user_id', $s->id)->value('observer'))->toBeFalse();
+});
+
+it('uses now when created_at is missing', function () {
+    $this->travelTo('2026-11-04 08:30:00');
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}"]);
+    hook()->assertNoContent();
+    expect(RoomPresence::sole()->joined_at->format('Y-m-d H:i'))->toBe('2026-11-04 08:30');
+});
+
+it('does not duplicate an open presence on repeated join', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000000]);
+    hook();
+    hook()->assertNoContent();
+    expect(RoomPresence::count())->toBe(1);
+});
+
+it('closes the open presence on leave and allows a rejoin', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    $base = ['room' => $room->livekit_name, 'identity' => "u{$u->id}"];
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000000]);
+    hook();
+    fakeVerifier($base + ['event' => 'participant_left', 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+    expect(RoomPresence::sole()->left_at->getTimestamp())->toBe(1793000600);
+
+    fakeVerifier($base + ['event' => 'participant_joined', 'created_at' => 1793000700]);
+    hook();
+    expect(RoomPresence::count())->toBe(2)->and(RoomPresence::open()->count())->toBe(1);
+});
+
+it('ignores leave with no open presence', function () {
+    $room = hookRoom();
+    $u = User::factory()->student()->create();
+    fakeVerifier(['event' => 'participant_left', 'room' => $room->livekit_name, 'identity' => "u{$u->id}", 'created_at' => 1793000600]);
+    hook()->assertNoContent();
+    expect(RoomPresence::count())->toBe(0);
+});
+
+it('closes all open presences on room_finished only for that room', function () {
+    $room = hookRoom();
+    $other = hookRoom();
+    $a = User::factory()->student()->create();
+    $b = User::factory()->student()->create();
+    foreach ([[$room, $a], [$room, $b], [$other, $a]] as [$r, $u]) {
+        RoomPresence::create(['room_id' => $r->id, 'user_id' => $u->id, 'livekit_identity' => "u{$u->id}", 'joined_at' => now()]);
+    }
+    fakeVerifier(['event' => 'room_finished', 'room' => $room->livekit_name, 'created_at' => 1793003600]);
+    hook()->assertNoContent();
+
+    expect(RoomPresence::where('room_id', $room->id)->open()->count())->toBe(0)
+        ->and(RoomPresence::where('room_id', $other->id)->open()->count())->toBe(1);
+});
+
+it('ignores unknown rooms, bad identities and unknown users with 204', function () {
+    $room = hookRoom();
+    fakeVerifier(['event' => 'participant_joined', 'room' => 'nope', 'identity' => 'u1']);
+    hook()->assertNoContent();
+    foreach (['guest-1', 'u99999', 'u1x', null] as $id) {
+        fakeVerifier(['event' => 'participant_joined', 'room' => $room->livekit_name, 'identity' => $id]);
+        hook()->assertNoContent();
+    }
+    expect(RoomPresence::count())->toBe(0);
+});
+
+it('does not require CSRF and needs no login', function () {
+    fakeVerifier(['event' => 'room_started']);
+    $this->post('/livekit/webhook', [], ['Authorization' => 'tok'])->assertNoContent();
+});
