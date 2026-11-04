@@ -111,3 +111,14 @@ it('does not let the principal manage principal accounts or themself', function 
     $this->actingAs($p)->put("/admin/staff/{$p->id}", staffPayload(['email' => $p->email, 'role' => 'teacher']))->assertNotFound();
     expect($p->refresh()->role->value)->toBe('principal')->and($p->status)->toBe(UserStatus::Active);
 });
+
+it('stores staff emails lowercased on create and update', function () {
+    $principal = User::factory()->principal()->create();
+    $this->actingAs($principal)->post('/admin/staff', staffPayload(['email' => '  Ana.Cruz@Example.COM ']))->assertRedirect();
+    $u = User::where('email', 'ana.cruz@example.com')->firstOrFail();
+
+    $this->actingAs($principal)->put("/admin/staff/{$u->id}", staffPayload(['email' => 'ANA@School.org']))->assertRedirect();
+    expect($u->fresh()->email)->toBe('ana@school.org');
+
+    $this->actingAs($principal)->post('/admin/staff', staffPayload(['email' => 'Ana@SCHOOL.org']))->assertSessionHasErrors('email');
+});

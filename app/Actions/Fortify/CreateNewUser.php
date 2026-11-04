@@ -30,6 +30,7 @@ class CreateNewUser implements CreatesNewUsers
             'last_name' => ['required', 'string', 'max:255'],
             'teacher_id' => [
                 'required',
+                'integer',
                 Rule::exists(User::class, 'id')
                     ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
                     ->where('status', UserStatus::Active->value),

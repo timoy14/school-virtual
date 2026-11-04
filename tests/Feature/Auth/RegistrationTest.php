@@ -41,4 +41,20 @@ class RegistrationTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
     }
+
+    public function test_teacher_id_must_be_an_integer()
+    {
+        $teacher = User::factory()->teacher()->create();
+
+        $this->post(route('register.store'), [
+            'student_id' => 'S-1002',
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'teacher_id' => $teacher->id.'.0',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertSessionHasErrors('teacher_id');
+
+        $this->assertGuest();
+    }
 }

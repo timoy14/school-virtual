@@ -15,6 +15,14 @@ class StaffRequest extends FormRequest
         return $this->user()?->isPrincipal() ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        // Login lowercases the email it looks up, so stored emails must be lowercase too.
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => mb_strtolower(trim($this->input('email')))]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
