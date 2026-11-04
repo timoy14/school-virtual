@@ -27,7 +27,7 @@ class RoomController extends Controller
         $user = $request->user();
         $now = CarbonImmutable::now(config('app.timezone'));
 
-        $query = Room::query()->with('presences.user')->orderBy('name');
+        $query = Room::query()->with(['presences' => fn ($q) => $q->open()->where('observer', false)->with('user')])->orderBy('name');
         if (! $user->isPrincipal()) {
             $query->whereHas($user->teaches() ? 'teachers' : 'students', fn ($q) => $q->where('users.id', $user->id));
         }
@@ -46,7 +46,6 @@ class RoomController extends Controller
                 'can_enter' => $user->teaches() || $user->isPrincipal() || $window !== null,
                 'can_edit' => $user->isPrincipal() || $room->owner_id === $user->id,
                 'occupants' => $room->presences
-                    ->filter(fn ($p) => $p->left_at === null && ! $p->observer)
                     ->map(fn ($p) => $p->user->full_name)->values()->all(),
             ];
         })->values();
@@ -59,7 +58,7 @@ class RoomController extends Controller
 
     private function scheduleLabel(Room $room): string
     {
-        $days = collect($room->weekdays)->map(fn ($d) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][$d])->implode(', ');
+        $days = collect($room->weekdays)->sort()->map(fn ($d) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][$d])->implode(', ');
         $fmt = fn (string $t) => Carbon::createFromFormat('H:i:s', strlen($t) === 5 ? $t.':00' : $t)->format('g:i A');
 
         return $days.' '.$fmt($room->start_time).' – '.$fmt($room->end_time);
