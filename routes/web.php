@@ -3,6 +3,7 @@
 use App\Enums\UserStatus;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\HandController;
 use App\Http\Controllers\LiveKitWebhookController;
@@ -67,6 +68,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('{student}/reset-password', [StudentController::class, 'resetPassword'])->name('reset-password');
         Route::post('{student}/deactivate', [StudentController::class, 'deactivate'])->name('deactivate');
         Route::post('{student}/activate', [StudentController::class, 'activate'])->name('activate');
+    });
+
+    Route::middleware('role:principal,head_teacher,teacher')->prefix('attendance')->name('attendance.')->group(function () {
+        Route::get('/', [AttendanceController::class, 'index'])->name('index');
+        Route::get('export', [AttendanceController::class, 'export'])->name('export');
+        Route::get('logins/export', [AttendanceController::class, 'exportLogins'])->name('logins.export');
     });
 
     Route::middleware('role:principal,head_teacher,teacher')->prefix('rooms')->name('rooms.')->group(function () {
