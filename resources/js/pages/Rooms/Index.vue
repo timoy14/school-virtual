@@ -4,6 +4,7 @@ import { Lock, Pencil, Plus, Users } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatTime } from '@/lib/format';
 
 type RoomItem = {
     id: number;
@@ -37,7 +38,7 @@ onBeforeUnmount(() => {
 
 function countdown(room: RoomItem): string {
     if (room.is_open && room.closes_at) {
-        const t = new Date(room.closes_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const t = formatTime(room.closes_at);
 
         return `Open now · closes ${t}`;
     }

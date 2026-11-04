@@ -2,6 +2,7 @@
 import { SendHorizontal, Trash2 } from '@lucide/vue';
 import { nextTick, ref, watch } from 'vue';
 import type { ChatMessage, RaisedHand } from '@/composables/useRoomChat';
+import { formatTime } from '@/lib/format';
 
 const props = defineProps<{
     messages: ChatMessage[];
@@ -41,12 +42,6 @@ function submit(): void {
     });
 }
 
-function time(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-}
 </script>
 
 <template>
@@ -92,7 +87,7 @@ function time(iso: string): string {
                         >{{ m.name }}</span
                     >
                     <span class="text-[11px] text-zinc-500">{{
-                        time(m.created_at)
+                        formatTime(m.created_at)
                     }}</span>
                     <button
                         v-if="canModerate"

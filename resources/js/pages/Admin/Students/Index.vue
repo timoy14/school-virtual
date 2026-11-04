@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { PersonOption } from '@/types';
 import Form from './Form.vue';
 import type { StudentRow } from './Form.vue';
 
@@ -17,7 +18,7 @@ const props = defineProps<{
     status?: string | null;
     tab: 'all' | 'pending';
     students: StudentRow[];
-    teachers: { id: number; full_name: string }[];
+    teachers: PersonOption[];
     canChangeTeachers: boolean;
 }>();
 

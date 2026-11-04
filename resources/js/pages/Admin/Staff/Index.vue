@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { PersonOption } from '@/types';
 import Form from './Form.vue';
 import type { StaffRow } from './Form.vue';
 
@@ -14,7 +15,7 @@ defineOptions({
 defineProps<{
     status?: string | null;
     staff: StaffRow[];
-    headTeachers: { id: number; full_name: string }[];
+    headTeachers: PersonOption[];
 }>();
 
 const editing = ref<StaffRow | null>(null);

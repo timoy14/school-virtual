@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useNameCheck } from '@/composables/useNameCheck';
+import type { PersonOption } from '@/types';
 
 export type StudentRow = {
     id: number;
@@ -19,7 +21,7 @@ export type StudentRow = {
 
 const props = defineProps<{
     student: StudentRow | null;
-    teachers: { id: number; full_name: string }[];
+    teachers: PersonOption[];
     canChangeTeachers: boolean;
 }>();
 const emit = defineEmits<{ done: [] }>();
@@ -31,7 +33,11 @@ const form = useForm({
     password: '',
     teacher_ids: [] as number[],
 });
-const nameExists = ref(false);
+const nameExists = useNameCheck(
+    () => form.first_name,
+    () => form.last_name,
+    () => !props.student,
+);
 
 watch(
     () => props.student,
@@ -57,32 +63,6 @@ const teacherItemErrors = computed(() =>
     Object.entries(form.errors)
         .filter(([k]) => k.startsWith('teacher_ids.'))
         .map(([, v]) => v),
-);
-
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(
-    () => [form.first_name, form.last_name],
-    ([first, last]) => {
-        clearTimeout(timer);
-        nameExists.value = false;
-        if (props.student || !first.trim() || !last.trim()) {
-            return;
-        }
-        timer = setTimeout(async () => {
-            const qs = new URLSearchParams({
-                first_name: first.trim(),
-                last_name: last.trim(),
-            });
-            try {
-                const res = await fetch(`/signup/name-check?${qs}`, {
-                    headers: { Accept: 'application/json' },
-                });
-                nameExists.value = res.ok && (await res.json()).exists;
-            } catch {
-                nameExists.value = false;
-            }
-        }, 400);
-    },
 );
 
 function submit() {

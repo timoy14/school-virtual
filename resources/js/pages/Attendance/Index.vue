@@ -4,6 +4,7 @@ import { computed, reactive } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { PersonOption } from '@/types';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Attendance', href: '/attendance' }] },
@@ -47,7 +48,7 @@ const props = defineProps<{
         role: string | null;
     };
     rooms: { id: number; name: string }[];
-    teachers: { id: number; full_name: string }[];
+    teachers: PersonOption[];
     roles: { value: string; label: string }[];
 }>();
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -8,42 +8,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useNameCheck } from '@/composables/useNameCheck';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
+import type { PersonOption } from '@/types';
 
 defineProps<{
     passwordRules: string;
-    teachers: { id: number; full_name: string }[];
+    teachers: PersonOption[];
 }>();
 
 const firstName = ref('');
 const lastName = ref('');
-const nameExists = ref(false);
-let checkTimer: ReturnType<typeof setTimeout> | undefined;
-
-watch([firstName, lastName], () => {
-    clearTimeout(checkTimer);
-    nameExists.value = false;
-
-    if (!firstName.value.trim() || !lastName.value.trim()) {
-        return;
-    }
-
-    checkTimer = setTimeout(async () => {
-        try {
-            const params = new URLSearchParams({
-                first_name: firstName.value,
-                last_name: lastName.value,
-            });
-            const response = await fetch(`/signup/name-check?${params}`, {
-                headers: { Accept: 'application/json' },
-            });
-            nameExists.value = response.ok && (await response.json()).exists;
-        } catch {
-            nameExists.value = false;
-        }
-    }, 400);
-});
+const nameExists = useNameCheck(
+    () => firstName.value,
+    () => lastName.value,
+);
 
 defineOptions({
     layout: {

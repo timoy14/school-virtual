@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { PersonOption } from '@/types';
 
 export type StaffRow = {
     id: number;
@@ -20,7 +21,7 @@ export type StaffRow = {
 
 const props = defineProps<{
     staff: StaffRow | null;
-    headTeachers: { id: number; full_name: string }[];
+    headTeachers: PersonOption[];
 }>();
 const emit = defineEmits<{ done: [] }>();
 
