@@ -3,6 +3,7 @@
 use App\Models\Room;
 use App\Models\RoomPresence;
 use App\Models\User;
+use App\Services\LiveKit\LiveKitNotConfigured;
 use App\Services\LiveKit\RoomControl;
 use Illuminate\Broadcasting\Broadcasters\NullBroadcaster;
 use Illuminate\Contracts\Broadcasting\BroadcastException;
@@ -66,6 +67,12 @@ class FakeRoomControl implements RoomControl
 
     public ?Throwable $muteError = null;
 
+    /** @var array<string, list<array{identity: string, sid: string, joined_at: int, metadata: ?string}>>|null null = LiveKit not configured */
+    public ?array $participants = null;
+
+    /** @var list<string> rooms whose listParticipants call fails */
+    public array $listFails = [];
+
     public function removeParticipant(string $room, string $identity): void
     {
         $this->removed[] = [$room, $identity];
@@ -80,6 +87,18 @@ class FakeRoomControl implements RoomControl
         if ($this->muteError) {
             throw $this->muteError;
         }
+    }
+
+    public function listParticipants(string $room): array
+    {
+        if (in_array($room, $this->listFails, true)) {
+            throw new RuntimeException('livekit unavailable');
+        }
+        if ($this->participants === null) {
+            throw new LiveKitNotConfigured('not configured');
+        }
+
+        return $this->participants[$room] ?? [];
     }
 }
 

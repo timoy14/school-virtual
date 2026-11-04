@@ -146,6 +146,6 @@ class LiveKitWebhookController extends Controller
 
     private function leftKey(Room $room, string $session): string
     {
-        return "livekit:left:{$room->id}:{$session}";
+        return RoomPresence::leftCacheKey($room->id, $session);
     }
 }

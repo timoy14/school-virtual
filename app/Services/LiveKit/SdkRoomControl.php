@@ -39,6 +39,34 @@ class SdkRoomControl implements RoomControl
         }
     }
 
+    public function listParticipants(string $room): array
+    {
+        $client = $this->client();
+
+        try {
+            $participants = $client->listParticipants($room)->getParticipants();
+        } catch (TwirpError $e) {
+            // A room LiveKit doesn't know has nobody in it; anything else is a real failure.
+            if ($e->getErrorCode() === 'not_found') {
+                return [];
+            }
+
+            throw $e;
+        }
+
+        $list = [];
+        foreach ($participants as $p) {
+            $list[] = [
+                'identity' => $p->getIdentity(),
+                'sid' => $p->getSid(),
+                'joined_at' => (int) $p->getJoinedAt(),
+                'metadata' => $p->getMetadata() ?: null,
+            ];
+        }
+
+        return $list;
+    }
+
     /** Twirp not_found (participant/room absent) becomes ParticipantNotFound; anything else is passed through. */
     private function translate(Throwable $e): Throwable
     {

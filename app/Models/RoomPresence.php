@@ -40,6 +40,12 @@ class RoomPresence extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** Cache key remembering that a LiveKit session ("sid:PA_x" or "u{id}") left a room. */
+    public static function leftCacheKey(int $roomId, string $session): string
+    {
+        return "livekit:left:{$roomId}:{$session}";
+    }
+
     /** @param  Builder<RoomPresence>  $query */
     public function scopeOpen(Builder $query): void
     {
