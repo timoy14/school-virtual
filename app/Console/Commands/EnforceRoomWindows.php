@@ -25,62 +25,74 @@ class EnforceRoomWindows extends Command
     /** Rows younger than this are left alone: their webhook may still be in flight. */
     private const RECONCILE_GRACE_MINUTES = 2;
 
+    /** @var array<int, array{schedule: RoomSchedule, teacherIds: array<int, int>, studentIds: array<int, int>}> */
+    private array $contexts = [];
+
     public function handle(RoomControl $control): int
     {
+        $this->contexts = [];
         $now = CarbonImmutable::now(config('app.timezone'));
         $this->reconcile($control, $now);
-
-        $schedules = [];
-        $rosters = [];
 
         $presences = RoomPresence::query()->open()->with('room.cancellations:id,room_id,date')->get();
 
         foreach ($presences as $presence) {
             $room = $presence->room;
-            $schedule = $schedules[$room->id] ??= new RoomSchedule($room);
+            ['schedule' => $schedule, 'teacherIds' => $teacherIds, 'studentIds' => $studentIds] = $this->roomContext($room);
             $joined = CarbonImmutable::instance($presence->joined_at);
 
-            $roster = $rosters[$room->id] ??= [
-                'teachers' => array_flip($room->teachers()->pluck('users.id')->all()),
-                'students' => array_flip($room->students()->pluck('users.id')->all()),
-            ];
-
-            if (! $presence->observer && ! isset($roster['teachers'][$presence->user_id])
-                && ! isset($roster['students'][$presence->user_id])) {
+            if (! $presence->observer && ! isset($teacherIds[$presence->user_id]) && ! isset($studentIds[$presence->user_id])) {
                 // Neither teacher nor student (e.g. removed from the roster mid-class): remove now.
-                $this->remove($control, $room->livekit_name, $presence->livekit_identity);
-                $presence->update(['left_at' => max($joined, $now)]);
+                $this->closePresence($presence, max($joined, $now), $control);
 
                 continue;
             }
 
-            $isStudent = isset($roster['students'][$presence->user_id]) && ! $presence->observer;
-
-            if ($isStudent) {
-                // Rule 1: class time is over (or never started today) -> remove and close at the window end.
-                if ($schedule->currentWindow($now) === null) {
-                    $this->remove($control, $room->livekit_name, $presence->livekit_identity);
-                    $presence->update(['left_at' => $this->studentLeftAt($schedule, $joined, $now)]);
-
-                    continue;
-                }
-
-                // Safety net: still open after 12h (e.g. joined yesterday, missed webhook).
-                if ($joined->addHours(self::STALE_HOURS)->lessThanOrEqualTo($now)) {
-                    $this->remove($control, $room->livekit_name, $presence->livekit_identity);
-                    $presence->update(['left_at' => $this->studentLeftAt($schedule, $joined, $now)]);
+            if (isset($studentIds[$presence->user_id]) && ! $presence->observer) {
+                // Class time is over (or never started today), or still open after 12h (e.g. joined
+                // yesterday, missed webhook): remove and close at the window end.
+                if ($schedule->currentWindow($now) === null || $this->isStale($joined, $now)) {
+                    $this->closePresence($presence, $this->studentLeftAt($schedule, $joined, $now), $control);
                 }
 
                 continue;
             }
 
             // Safety net for teachers/observers: close 12h after joining.
-            if ($joined->addHours(self::STALE_HOURS)->lessThanOrEqualTo($now)) {
-                $presence->update(['left_at' => $joined->addHours(self::STALE_HOURS)]);
+            if ($this->isStale($joined, $now)) {
+                $this->closePresence($presence, $joined->addHours(self::STALE_HOURS));
             }
         }
 
         return self::SUCCESS;
+    }
+
+    private function isStale(CarbonImmutable $joined, CarbonImmutable $now): bool
+    {
+        return $joined->addHours(self::STALE_HOURS)->lessThanOrEqualTo($now);
+    }
+
+    /**
+     * Per-room schedule and current roster ids, built once per run.
+     *
+     * @return array{schedule: RoomSchedule, teacherIds: array<int, int>, studentIds: array<int, int>}
+     */
+    private function roomContext(Room $room): array
+    {
+        return $this->contexts[$room->id] ??= [
+            'schedule' => new RoomSchedule($room),
+            'teacherIds' => array_flip($room->teachers()->pluck('users.id')->all()),
+            'studentIds' => array_flip($room->students()->pluck('users.id')->all()),
+        ];
+    }
+
+    /** Close a presence row, first removing the participant from LiveKit when a control is given. */
+    private function closePresence(RoomPresence $presence, CarbonImmutable $leftAt, ?RoomControl $remove = null): void
+    {
+        if ($remove) {
+            $this->remove($remove, $presence->room->livekit_name, $presence->livekit_identity);
+        }
+        $presence->update(['left_at' => $leftAt]);
     }
 
     /** Repair presence rows from LiveKit's participant list, for webhooks that never arrived. */
@@ -116,9 +128,7 @@ class EnforceRoomWindows extends Command
     {
         Room::whereKey($room->id)->lockForUpdate()->first();
 
-        $schedule = new RoomSchedule($room);
-        $teachers = array_flip($room->teachers()->pluck('users.id')->all());
-        $students = array_flip($room->students()->pluck('users.id')->all());
+        ['schedule' => $schedule, 'teacherIds' => $teachers, 'studentIds' => $students] = $this->roomContext($room);
         $sids = array_flip(array_filter(array_column($participants, 'sid')));
         $identities = array_flip(array_column($participants, 'identity'));
         $cutoff = $now->subMinutes(self::RECONCILE_GRACE_MINUTES);
@@ -133,18 +143,28 @@ class EnforceRoomWindows extends Command
             }
 
             $isStudent = isset($students[$presence->user_id]) && ! $presence->observer;
-            $presence->update(['left_at' => $isStudent ? $this->studentLeftAt($schedule, $joined, $now) : max($joined, $now)]);
+            $this->closePresence($presence, $isStudent ? $this->studentLeftAt($schedule, $joined, $now) : max($joined, $now));
         }
+
+        $userIds = collect($participants)
+            ->filter(fn (array $p) => $p['sid'] !== '' && preg_match('/^u(\d+)$/', $p['identity']))
+            ->map(fn (array $p) => (int) substr($p['identity'], 1))
+            ->unique()->values();
+        $users = User::whereIn('id', $userIds)->get()->keyBy('id');
+        // Every sid already recorded for these users in this room, and who has an open row with no sid yet.
+        $known = RoomPresence::where('room_id', $room->id)->whereIn('user_id', $userIds)->get(['user_id', 'livekit_sid', 'left_at']);
+        $knownSids = $known->pluck('livekit_sid')->filter()->flip()->all();
+        $openWithoutSid = $known->filter(fn (RoomPresence $r) => $r->left_at === null && $r->livekit_sid === null)
+            ->pluck('user_id')->flip()->all();
 
         foreach ($participants as $p) {
             if (! preg_match('/^u(\d+)$/', $p['identity'], $m) || $p['sid'] === '') {
                 continue;
             }
-            $user = User::find((int) $m[1]);
-            $mine = RoomPresence::where('room_id', $room->id)->where('user_id', $user?->id);
+            $user = $users->get((int) $m[1]);
             if (! $user
-                || (clone $mine)->where('livekit_sid', $p['sid'])->exists()
-                || (clone $mine)->open()->whereNull('livekit_sid')->exists()
+                || isset($knownSids[$p['sid']])
+                || isset($openWithoutSid[$user->id])
                 || Cache::has(RoomPresence::leftCacheKey($room->id, "sid:{$p['sid']}"))) {
                 continue;
             }
@@ -166,6 +186,7 @@ class EnforceRoomWindows extends Command
                     : $now,
                 'observer' => $observer,
             ]);
+            $knownSids[$p['sid']] = true;
         }
     }
 
