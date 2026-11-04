@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -60,9 +60,10 @@ const form = useForm({
     student_ids: props.room?.student_ids ?? ([] as number[]),
 });
 
-const showOwner = computed(() => props.isPrincipal && !props.room);
+// The principal picks the owner on create and may reassign it on edit.
+const showOwner = computed(() => props.isPrincipal);
 const coTeacherOptions = computed(() => {
-    const ownerId = props.room?.owner_id ?? form.owner_id;
+    const ownerId = form.owner_id;
     const pool = props.isPrincipal ? props.owners : props.teachers;
     const merged = [...props.current_co_teachers];
     for (const t of pool) {
@@ -70,6 +71,13 @@ const coTeacherOptions = computed(() => {
     }
     return merged.filter((t) => t.id !== ownerId);
 });
+// The owner can't also be a co-teacher.
+watch(
+    () => form.owner_id,
+    (id) => {
+        form.co_teacher_ids = form.co_teacher_ids.filter((c) => c !== id);
+    },
+);
 const headcount = computed(
     () => 1 + form.co_teacher_ids.length + form.student_ids.length,
 );

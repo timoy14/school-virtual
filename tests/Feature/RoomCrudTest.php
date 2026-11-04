@@ -290,3 +290,35 @@ it('does not count deactivated rostered students toward capacity', function () {
     $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload(['student_ids' => [...$ids, $new]]))->assertRedirect('/rooms');
     expect($room->fresh()->students)->toHaveCount(11);
 });
+
+it('lets the principal change the owner; the old owner stays only if picked as co-teacher', function () {
+    $p = User::factory()->principal()->create();
+    [$old, $new, $other] = User::factory()->teacher()->count(3)->create();
+    $this->actingAs($old)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+
+    $this->actingAs($p)->put("/rooms/{$room->id}", roomPayload(['owner_id' => $new->id, 'co_teacher_ids' => [$old->id]]))
+        ->assertRedirect('/rooms');
+    $room->refresh();
+    expect($room->owner_id)->toBe($new->id)
+        ->and($room->teachers->pluck('id')->sort()->values()->all())->toBe([$old->id, $new->id]);
+
+    $this->actingAs($p)->put("/rooms/{$room->id}", roomPayload(['owner_id' => $other->id]))->assertRedirect('/rooms');
+    expect($room->fresh()->teachers->pluck('id')->all())->toBe([$other->id]);
+});
+
+it('rejects an inactive or non-teaching new owner, and ignores owner_id from a teacher', function () {
+    $p = User::factory()->principal()->create();
+    $t = User::factory()->teacher()->create();
+    $gone = User::factory()->teacher()->deactivated()->create();
+    $s = User::factory()->student()->create();
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+
+    $this->actingAs($p)->putJson("/rooms/{$room->id}", roomPayload(['owner_id' => $gone->id]))->assertJsonValidationErrors('owner_id');
+    $this->actingAs($p)->putJson("/rooms/{$room->id}", roomPayload(['owner_id' => $s->id]))->assertJsonValidationErrors('owner_id');
+
+    $other = User::factory()->teacher()->create();
+    $this->actingAs($t)->put("/rooms/{$room->id}", roomPayload(['owner_id' => $other->id]));
+    expect($room->fresh()->owner_id)->toBe($t->id);
+});

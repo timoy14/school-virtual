@@ -48,11 +48,14 @@ class RoomRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'owner_id' => [
+            // Only the principal picks the owner (on create, and to reassign on update). Keeping
+            // the current owner is always allowed, even if they have since been deactivated.
+            'owner_id' => array_values(array_filter([
                 Rule::requiredIf(! $room && $viewer->isPrincipal()),
+                'nullable',
                 'integer',
-                $activeTeacher,
-            ],
+                $room && (string) $this->input('owner_id') === (string) $room->owner_id ? null : $activeTeacher,
+            ])),
             'weekdays' => ['required', 'array', 'min:1'],
             'weekdays.*' => ['integer', 'between:1,7'],
             'start_time' => ['required', 'date_format:H:i'],
@@ -124,19 +127,22 @@ class RoomRequest extends FormRequest
         }
     }
 
-    /** The room's owner: fixed on update; on create the viewer, or the principal's pick. */
+    /**
+     * The room's owner. The principal's pick when given (create or reassign); otherwise the
+     * current owner on update, or the viewer on create.
+     */
     public function resolveOwner(): ?User
     {
         /** @var Room|null $room */
         $room = $this->route('room');
+        if ($this->user()->isPrincipal() && is_numeric($this->input('owner_id'))) {
+            return User::find($this->input('owner_id'));
+        }
         if ($room) {
             return $room->owner;
         }
-        if ($this->user()->isPrincipal()) {
-            return is_numeric($this->input('owner_id')) ? User::find($this->input('owner_id')) : null;
-        }
 
-        return $this->user();
+        return $this->user()->isPrincipal() ? null : $this->user();
     }
 
     /** @return Collection<int, int> */

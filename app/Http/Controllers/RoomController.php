@@ -89,9 +89,12 @@ class RoomController extends Controller
     public function update(RoomRequest $request, Room $room): RedirectResponse
     {
         $data = $request->validated();
+        $owner = $request->resolveOwner();
 
-        DB::transaction(function () use ($room, $data) {
+        DB::transaction(function () use ($room, $data, $owner) {
             $this->fill($room, $data);
+            // A reassigned previous owner stays on the roster only if picked as a co-teacher.
+            $room->owner_id = $owner->id;
             $room->save();
             $this->syncRoster($room, $data);
         });
@@ -198,7 +201,9 @@ class RoomController extends Controller
             'owners' => $viewer->isPrincipal() ? $people(
                 User::query()->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])->pluck('id'),
                 Role::Teacher, Role::HeadTeacher,
-            ) : [],
+            )->when($room && $room->owner->status !== UserStatus::Active, fn ($c) => $c->prepend(
+                ['id' => $room->owner->id, 'full_name' => $room->owner->full_name],
+            ))->values() : [],
             'isPrincipal' => $viewer->isPrincipal(),
             'cancellations' => $room ? $room->cancellations()
                 ->whereDate('date', '>=', now()->toDateString())->orderBy('date')->get()
