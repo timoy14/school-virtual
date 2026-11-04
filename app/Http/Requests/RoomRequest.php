@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Hierarchy;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -42,6 +43,7 @@ class RoomRequest extends FormRequest
             ->where('status', UserStatus::Active->value);
 
         $rosterIds = $room ? $room->students()->pluck('users.id')->all() : [];
+        $rosterTeacherIds = $room ? $room->teachers()->pluck('users.id')->all() : [];
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -60,8 +62,10 @@ class RoomRequest extends FormRequest
             'co_teacher_ids.*' => [
                 'integer',
                 'distinct',
-                Rule::in($hierarchy->assignableTeacherIds($viewer)->all()),
-                $activeTeacher,
+                Rule::in(array_merge($hierarchy->assignableTeacherIds($viewer)->all(), $rosterTeacherIds)),
+                Rule::exists('users', 'id')
+                    ->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])
+                    ->where(fn ($q) => $q->where('status', UserStatus::Active->value)->orWhereIn('id', $rosterTeacherIds)),
                 Rule::notIn([$owner?->id]),
             ],
             'student_ids' => ['present', 'array'],
@@ -79,7 +83,7 @@ class RoomRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
-            $total = 1 + count($this->input('co_teacher_ids', [])) + count($this->input('student_ids', []));
+            $total = 1 + count(Arr::wrap($this->input('co_teacher_ids', []))) + count(Arr::wrap($this->input('student_ids', [])));
             if ($total > Room::CAPACITY) {
                 $validator->errors()->add('student_ids', 'A room can hold at most '.Room::CAPACITY.' people including teachers.');
             }
@@ -109,7 +113,7 @@ class RoomRequest extends FormRequest
             return app(Hierarchy::class)->manageableStudentIds($viewer);
         }
 
-        $teacherIds = collect($this->input('co_teacher_ids', []))->filter(fn ($id) => is_numeric($id))->push($owner?->id)->filter();
+        $teacherIds = collect(Arr::wrap($this->input('co_teacher_ids', [])))->filter(fn ($id) => is_numeric($id))->push($owner?->id)->filter();
 
         return DB::table('student_teacher')->whereIn('teacher_id', $teacherIds)
             ->pluck('student_id')->map(fn ($id) => (int) $id)->unique()->values();

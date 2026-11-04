@@ -24,6 +24,7 @@ type RoomData = {
 const props = defineProps<{
     room: RoomData | null;
     teachers: Person[];
+    current_co_teachers: Person[];
     students: Person[];
     owners: Person[];
     isPrincipal: boolean;
@@ -58,11 +59,15 @@ const form = useForm({
 });
 
 const showOwner = computed(() => props.isPrincipal && !props.room);
-const coTeacherOptions = computed(() =>
-    (props.isPrincipal ? props.owners : props.teachers).filter(
-        (t) => t.id !== (props.room?.owner_id ?? form.owner_id) && (props.isPrincipal || t.id !== props.room?.owner_id),
-    ),
-);
+const coTeacherOptions = computed(() => {
+    const ownerId = props.room?.owner_id ?? form.owner_id;
+    const pool = props.isPrincipal ? props.owners : props.teachers;
+    const merged = [...props.current_co_teachers];
+    for (const t of pool) {
+        if (!merged.some((m) => m.id === t.id)) merged.push(t);
+    }
+    return merged.filter((t) => t.id !== ownerId);
+});
 const headcount = computed(
     () => 1 + form.co_teacher_ids.length + form.student_ids.length,
 );

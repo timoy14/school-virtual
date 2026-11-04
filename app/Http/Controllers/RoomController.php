@@ -132,7 +132,7 @@ class RoomController extends Controller
         $students = $people($this->hierarchy->manageableStudentIds($viewer), Role::Student);
 
         if ($room) {
-            $room->load(['teachers:id', 'students:id']);
+            $room->load(['teachers:id,first_name,last_name', 'students:id']);
         }
 
         return Inertia::render('Rooms/Form', [
@@ -149,6 +149,9 @@ class RoomController extends Controller
                 'student_ids' => $room->students->pluck('id')->values(),
             ] : null,
             'teachers' => $teachers,
+            'current_co_teachers' => $room ? $room->teachers
+                ->reject(fn ($t) => $t->id === $room->owner_id)
+                ->map(fn ($t) => ['id' => $t->id, 'full_name' => $t->full_name])->values() : [],
             'students' => $students,
             'owners' => $viewer->isPrincipal() ? $people(
                 User::query()->whereIn('role', [Role::Teacher->value, Role::HeadTeacher->value])->pluck('id'),

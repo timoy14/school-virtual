@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UserStatus;
 use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -149,4 +150,47 @@ it('lets only the owner or principal delete', function () {
 it('does not let students create rooms', function () {
     $s = User::factory()->student()->create();
     $this->actingAs($s)->post('/rooms', roomPayload())->assertForbidden();
+});
+
+it('lets the owner edit a principal-created room and remove its co-teacher', function () {
+    $p = User::factory()->principal()->create();
+    $owner = User::factory()->teacher()->create();
+    $co = User::factory()->teacher()->create();
+    $this->actingAs($p)->post('/rooms', roomPayload(['owner_id' => $owner->id, 'co_teacher_ids' => [$co->id]]))->assertRedirect('/rooms');
+    $room = Room::firstOrFail();
+
+    $this->actingAs($owner)->put("/rooms/{$room->id}", roomPayload(['name' => 'Kept', 'co_teacher_ids' => [$co->id]]))->assertRedirect('/rooms');
+    expect($room->fresh()->teachers->pluck('id')->sort()->values()->all())->toBe(collect([$owner->id, $co->id])->sort()->values()->all());
+
+    $co->forceFill(['status' => UserStatus::Deactivated])->save();
+    $this->actingAs($owner)->put("/rooms/{$room->id}", roomPayload(['co_teacher_ids' => [$co->id]]))->assertRedirect('/rooms');
+    $this->actingAs($owner)->put("/rooms/{$room->id}", roomPayload(['co_teacher_ids' => []]))->assertRedirect('/rooms');
+    expect($room->fresh()->teachers->pluck('id')->all())->toBe([$owner->id]);
+});
+
+it('enforces the cap on update', function () {
+    $t = User::factory()->teacher()->create();
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+    $ids = studentsOf($t, 11);
+
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload(['student_ids' => $ids]))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['student_ids' => 'A room can hold at most 11 people including teachers.']);
+});
+
+it('keeps a rostered student who left the owner scope when editing within the cap', function () {
+    $t = User::factory()->teacher()->create();
+    [$a, $b] = studentsOf($t, 2);
+    $this->actingAs($t)->post('/rooms', roomPayload(['student_ids' => [$a, $b]]));
+    $room = Room::firstOrFail();
+    $t->students()->detach($a);
+
+    $this->actingAs($t)->put("/rooms/{$room->id}", roomPayload(['student_ids' => [$a, $b]]))->assertRedirect('/rooms');
+    expect($room->fresh()->students)->toHaveCount(2);
+});
+
+it('returns 422 rather than 500 for non-array rosters', function () {
+    $t = User::factory()->teacher()->create();
+    $this->actingAs($t)->postJson('/rooms', roomPayload(['co_teacher_ids' => 'x', 'student_ids' => 'y']))->assertStatus(422);
 });
