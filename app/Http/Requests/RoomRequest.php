@@ -7,6 +7,7 @@ use App\Enums\UserStatus;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Hierarchy;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
@@ -87,7 +88,37 @@ class RoomRequest extends FormRequest
             if ($total > Room::CAPACITY) {
                 $validator->errors()->add('student_ids', 'A room can hold at most '.Room::CAPACITY.' people including teachers.');
             }
+
+            /** @var Room|null $room */
+            $room = $this->route('room');
+            if ($room && $room->hasAttendance()) {
+                $this->protectAttendedSchedule($validator, $room);
+            }
         }];
+    }
+
+    /** Past attendance is computed from the schedule, so an attended room's schedule is frozen. */
+    private function protectAttendedSchedule(Validator $validator, Room $room): void
+    {
+        $locked = 'This room already has attendance. End it and create a new room to change its schedule.';
+        $weekdays = collect(Arr::wrap($this->input('weekdays', [])))
+            ->filter(fn ($d) => is_numeric($d))->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
+
+        $changed = [
+            'start_time' => $this->input('start_time') !== substr($room->start_time, 0, 5),
+            'end_time' => $this->input('end_time') !== substr($room->end_time, 0, 5),
+            'weekdays' => $weekdays !== array_values($room->weekdays),
+            'starts_on' => $this->input('starts_on') !== $room->starts_on->toDateString(),
+        ];
+        foreach (array_keys(array_filter($changed)) as $field) {
+            $validator->errors()->add($field, $locked);
+        }
+
+        $lastAttended = $room->presences()->max('joined_at');
+        $lastDay = CarbonImmutable::parse($lastAttended)->setTimezone(config('app.timezone'))->toDateString();
+        if (is_string($this->input('ends_on')) && $this->input('ends_on') < $lastDay) {
+            $validator->errors()->add('ends_on', "The end date can't be before the last day with attendance ({$lastDay}).");
+        }
     }
 
     /** The room's owner: fixed on update; on create the viewer, or the principal's pick. */

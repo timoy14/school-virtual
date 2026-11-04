@@ -16,6 +16,7 @@ class RoomCancellationController extends Controller
         $this->authorizeRoom($request, $room);
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
         $date = CarbonImmutable::parse($data['date'], config('app.timezone'));
+        $this->rejectPast($data['date']);
 
         $already = $room->cancellations()->whereDate('date', $data['date'])->exists();
         if (! $already) {
@@ -31,9 +32,18 @@ class RoomCancellationController extends Controller
     public function destroy(Request $request, Room $room, string $date): RedirectResponse
     {
         $this->authorizeRoom($request, $room);
+        $this->rejectPast($date);
         $room->cancellations()->whereDate('date', $date)->delete();
 
         return back()->with('status', 'Cancellation removed.');
+    }
+
+    /** Cancelling (or restoring) a past day would rewrite attendance already recorded for it. */
+    private function rejectPast(string $date): void
+    {
+        if ($date < CarbonImmutable::now(config('app.timezone'))->toDateString()) {
+            throw ValidationException::withMessages(['date' => 'Past dates can no longer be cancelled or restored.']);
+        }
     }
 
     private function authorizeRoom(Request $request, Room $room): void

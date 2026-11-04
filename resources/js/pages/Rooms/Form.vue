@@ -31,6 +31,7 @@ const props = defineProps<{
     capacity: number;
     cancellations: string[];
     today: string;
+    has_attendance: boolean;
 }>();
 
 defineOptions({
@@ -135,7 +136,15 @@ function itemErrors(prefix: string) {
                 <InputError :message="form.errors.owner_id" />
             </div>
 
-            <fieldset class="grid gap-2 sm:col-span-2">
+            <p
+                v-if="has_attendance"
+                class="rounded-md border px-3 py-2 text-sm text-muted-foreground sm:col-span-2"
+            >
+                This room already has attendance. End it and create a new room
+                to change its schedule.
+            </p>
+
+            <fieldset class="grid gap-2 sm:col-span-2" :disabled="has_attendance">
                 <legend class="text-sm font-medium">Days</legend>
                 <div class="flex flex-wrap gap-3">
                     <label
@@ -161,17 +170,17 @@ function itemErrors(prefix: string) {
 
             <div class="grid gap-2">
                 <Label for="start_time">Start time</Label>
-                <Input id="start_time" v-model="form.start_time" type="time" required />
+                <Input id="start_time" v-model="form.start_time" type="time" required :disabled="has_attendance" />
                 <InputError :message="form.errors.start_time" />
             </div>
             <div class="grid gap-2">
                 <Label for="end_time">End time</Label>
-                <Input id="end_time" v-model="form.end_time" type="time" required />
+                <Input id="end_time" v-model="form.end_time" type="time" required :disabled="has_attendance" />
                 <InputError :message="form.errors.end_time" />
             </div>
             <div class="grid gap-2">
                 <Label for="starts_on">Starts on</Label>
-                <Input id="starts_on" v-model="form.starts_on" type="date" required />
+                <Input id="starts_on" v-model="form.starts_on" type="date" required :disabled="has_attendance" />
                 <InputError :message="form.errors.starts_on" />
             </div>
             <div class="grid gap-2">

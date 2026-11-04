@@ -2,6 +2,7 @@
 
 use App\Enums\UserStatus;
 use App\Models\Room;
+use App\Models\RoomPresence;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -193,4 +194,64 @@ it('keeps a rostered student who left the owner scope when editing within the ca
 it('returns 422 rather than 500 for non-array rosters', function () {
     $t = User::factory()->teacher()->create();
     $this->actingAs($t)->postJson('/rooms', roomPayload(['co_teacher_ids' => 'x', 'student_ids' => 'y']))->assertStatus(422);
+});
+
+function attendedRoom(User $t): Room
+{
+    test()->actingAs($t)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+    RoomPresence::create(['room_id' => $room->id, 'user_id' => $t->id, 'livekit_identity' => "u{$t->id}",
+        'joined_at' => '2026-11-04 09:05:00', 'left_at' => '2026-11-04 09:55:00']);
+
+    return $room;
+}
+
+it('locks the schedule of a room that has attendance', function (string $field, mixed $value) {
+    $t = User::factory()->teacher()->create();
+    $room = attendedRoom($t);
+
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload([$field => $value]))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors([$field => 'This room already has attendance. End it and create a new room to change its schedule.']);
+    expect($room->fresh()->{$field === 'weekdays' ? 'weekdays' : $field})->toEqual($room->{$field});
+})->with([
+    ['start_time', '09:30'],
+    ['end_time', '10:30'],
+    ['weekdays', [1, 3, 5]],
+    ['starts_on', '2026-11-03'],
+]);
+
+it('still allows name, roster and a later end date on a room with attendance', function () {
+    $t = User::factory()->teacher()->create();
+    [$s] = studentsOf($t, 1);
+    $room = attendedRoom($t);
+
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload([
+        'name' => 'Math 7B', 'weekdays' => [1, 3], 'ends_on' => '2026-12-18', 'student_ids' => [$s],
+    ]))->assertRedirect('/rooms');
+
+    $room->refresh();
+    expect($room->name)->toBe('Math 7B')->and($room->ends_on->toDateString())->toBe('2026-12-18')
+        ->and($room->students->pluck('id')->all())->toBe([$s]);
+});
+
+it('rejects an end date before the last attended day', function () {
+    $t = User::factory()->teacher()->create();
+    $room = attendedRoom($t);
+
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload(['ends_on' => '2026-11-03']))
+        ->assertJsonValidationErrors('ends_on');
+    $this->actingAs($t)->putJson("/rooms/{$room->id}", roomPayload(['ends_on' => '2026-11-04']))->assertRedirect('/rooms');
+});
+
+it('tells the form whether the room has attendance', function () {
+    $t = User::factory()->teacher()->create();
+    $this->actingAs($t)->post('/rooms', roomPayload());
+    $room = Room::firstOrFail();
+    $this->actingAs($t)->get("/rooms/{$room->id}/edit")
+        ->assertInertia(fn ($a) => $a->where('has_attendance', false));
+
+    RoomPresence::create(['room_id' => $room->id, 'user_id' => $t->id, 'livekit_identity' => "u{$t->id}", 'joined_at' => now()]);
+    $this->actingAs($t)->get("/rooms/{$room->id}/edit")
+        ->assertInertia(fn ($a) => $a->where('has_attendance', true));
 });

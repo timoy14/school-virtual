@@ -197,6 +197,7 @@ class RoomController extends Controller
             'cancellations' => $room ? $room->cancellations()
                 ->whereDate('date', '>=', now()->toDateString())->orderBy('date')->get()
                 ->map(fn ($c) => $c->date->toDateString())->values() : [],
+            'has_attendance' => $room?->hasAttendance() ?? false,
             'capacity' => Room::CAPACITY,
             'today' => now()->toDateString(),
         ]);
