@@ -46,7 +46,7 @@ function submit(): void {
 
 <template>
     <aside
-        class="flex min-h-80 flex-col border-t border-zinc-800 bg-zinc-900 lg:min-h-0 lg:w-72 lg:border-t-0 lg:border-l"
+        class="flex min-h-80 flex-col border-t border-zinc-800 bg-zinc-900 lg:min-h-0 lg:w-72 lg:shrink-0 lg:border-t-0 lg:border-l"
     >
         <section v-if="hands.length" class="border-b border-zinc-800 p-3">
             <h2

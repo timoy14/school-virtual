@@ -189,7 +189,7 @@ async function sendMessage(
         </header>
 
         <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <main class="min-h-0 flex-1 overflow-y-auto p-4">
+            <main class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
                 <div
                     v-if="live.status.value !== 'connected'"
                     class="mx-auto mt-12 max-w-md rounded-xl bg-zinc-900 p-6 text-center"
@@ -290,12 +290,18 @@ async function sendMessage(
                         <StageTile v-if="sharer" :participant="sharer" screen />
                         <div
                             v-else-if="teachers.length"
-                            class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                            class="flex flex-wrap justify-center gap-3"
                         >
                             <StageTile
                                 v-for="t in teachers"
                                 :key="t.identity"
                                 :participant="t"
+                                class="w-full max-w-3xl"
+                                :class="
+                                    teachers.length > 1
+                                        ? 'sm:w-[calc(50%-0.375rem)]'
+                                        : ''
+                                "
                             />
                         </div>
                         <p
