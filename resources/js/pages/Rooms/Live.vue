@@ -296,7 +296,7 @@ async function sendMessage(
                                 v-for="t in teachers"
                                 :key="t.identity"
                                 :participant="t"
-                                class="w-full max-w-3xl"
+                                class="w-full max-w-2xl"
                                 :class="
                                     teachers.length > 1
                                         ? 'sm:w-[calc(50%-0.375rem)]'

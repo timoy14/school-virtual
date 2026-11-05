@@ -23,7 +23,7 @@ const label = computed(() => {
     <div
         class="relative overflow-hidden rounded-xl bg-zinc-800 ring-2 transition-shadow"
         :class="[
-            screen ? 'h-80 lg:h-[28rem]' : 'h-52',
+            screen ? 'h-80 lg:h-[28rem]' : 'aspect-video',
             participant.isSpeaking && !screen
                 ? 'ring-emerald-500'
                 : 'ring-transparent',
